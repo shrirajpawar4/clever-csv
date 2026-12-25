@@ -103,6 +103,44 @@ whose guard never holds on the samples fails the checks.
 - Absence of traps, including heap exhaustion.
 - Anything about performance.
 
+## Mutation testing
+
+Tested, not proven. `tests/mutate.sh` changes one function at a time and asks
+`clever spec-mutate` whether some law then fails, with seed 1 and 100 random inputs per law.
+The command counts only the laws of the file it is given, so the script first joins the
+sources, without tests, into one file. Mutants that no law killed were then applied one by
+one to a copy of the package, and the unit tests of `tests/unit` and
+`src/machine_test.clvr` were run on them.
+
+| Function | Mutants | Do not compile | Killed by a law | No law, killed by a test | Equivalent |
+|---|---|---|---|---|---|
+| `step` | 137 | 0 | 133 | 4 | 0 |
+| `emits` | 28 | 0 | 27 | 1 | 0 |
+| `scanRecord` | 154 | 6 | 106 | 33 | 9 |
+| `advance` | 86 | 12 | 44 | 25 | 5 |
+| `checkHeader` | 13 | 4 | 1 | 7 | 1 |
+| `utf8ErrorOffset` | 112 | 0 | 23 | 88 | 1 |
+| `needsQuotes` | 30 | 1 | 9 | 20 | 0 |
+| `fieldSize` | 34 | 6 | 12 | 8 | 8 |
+| `emitField` | 29 | 3 | 23 | 3 | 0 |
+| `addSize` | 8 | 1 | 6 | 1 | 0 |
+| `checkWidth` | 11 | 1 | 2 | 7 | 1 |
+
+The laws alone leave much of `utf8ErrorOffset`, `advance`, `checkHeader`, `needsQuotes` and
+`checkWidth` unpinned: random inputs seldom reach a duplicate name, a limit or a particular
+lead byte, and nothing states error positions. Those rest on unit tests.
+
+"Equivalent" means judged, by reading, to change no result on any input that fits in memory:
+the fast path for runs of ordinary bytes (with or without it the result is the same),
+comparisons that run only when the two sides differ, arguments of a commutative sum, values
+that are always 0 where they are used, and the `SizeOverflow` errors, which need a field of
+about 2^63 bytes. It is a judgement, not a proof.
+
+Mutation testing showed six things that neither a law nor a test pinned down, now tested: the
+sum in `addSize` when it is exactly the largest `U64`, the row of `InconsistentWidth` while
+parsing and of `FormulaRejected` while writing, the offset of `TooManyColumns` after a BOM,
+quoting when `'` is the delimiter, and that a scan that does not keep stores nothing.
+
 ## `clever gate`
 
 `tests/run.sh` runs `clever gate src/spec.clvr --allow prove`. The verdict is

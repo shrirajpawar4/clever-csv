@@ -769,6 +769,33 @@ fun large(t: &mut Tally, out: &mut Out) {
   roundTrip(t, out, b"empty single fields", empty, writeConfig().copy(lineEnding = LineEnding.Lf))
 }
 
+// Cases that mutation testing (tests/mutate.sh) showed no law and no other test to pin down.
+fun positions(t: &mut Tally, out: &mut Out) {
+  val c = parseConfig()
+  // offset and row differ from each other and from the column
+  t.refuses(out, b"a,b\nc,d\ne\n", c, ErrorKind.InconsistentWidth, 8u64, 2u64, 1u64)
+  t.refuses(
+    out,
+    b"\xEF\xBB\xBFa",
+    c.copy(maxColumns = 0u64),
+    ErrorKind.TooManyColumns,
+    3u64,
+    0u64,
+    0u64
+  )
+  var rows = Buf<Buf<Bytes>>()
+  rows.push(row2(b"a", b"b"))
+  rows.push(row2(b"=c", b"d"))
+  val r = serializeWith(rows, writeConfig().copy(formulas = FormulaPolicy.Reject))
+  t.check(
+    out,
+    b"formula rejected in the second row",
+    r is Err && isError(r.error, ErrorKind.FormulaRejected, 0u64, 1u64, 0u64)
+  )
+  // the delimiter is the prefix character, and no field needs the prefix
+  t.writes(out, row2(b"a", b"b"), writeConfig().copy(delimiter = 39u8), b"a'b\r\n")
+}
+
 // The offset of `InvalidUtf8` when parsing `b`; null when the parser does not report it.
 fun reportedUtf8(b: &Bytes): U64? {
   val r = parseWith(b, parseConfig().copy(lenient = true, flexible = true, requireUtf8 = true))
@@ -858,6 +885,7 @@ fun main(io: Io): U8 {
   writing(t, out)
   large(t, out)
   utf8Offsets(t, out)
+  positions(t, out)
   messages(t, out)
   var line = Buf<U8>()
   strFmtU64(line, t.passed)

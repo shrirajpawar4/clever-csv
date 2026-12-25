@@ -114,3 +114,25 @@ test "UTF-8 offset agrees with isUtf8" {
     }
   }
 }
+
+test "addSize at the largest sum" {
+  val max = 0xFFFF_FFFF_FFFF_FFFFu64
+  checkEq(addSize(max - 1u64, 1u64), Some(max))
+  checkEq(addSize(0u64, max), Some(max))
+  val over: U64? = addSize(max, 1u64)
+  val none: U64? = null
+  checkEq(over, none)
+}
+
+// `validate` relies on this to store no contents.
+test "a scan that does not keep stores nothing" {
+  var out = Fields(Buf<U8>(), Buf<U64>())
+  val c = parseConfig()
+  val r = scanRecord(b"ab,\"c\"\"d\",e\nf", 0u64, c, 0u64, out, false)
+  check(r is Ok)
+  // a record that the end of the input ends
+  val last = scanRecord(b"ab", 0u64, c, 0u64, out, false)
+  check(last is Ok)
+  checkEq(out.bytes.len, 0u64)
+  checkEq(out.ends.len, 0u64)
+}
