@@ -44,3 +44,24 @@ jobs:
 
       - name: Fuzz
         run: python3 tests/fuzz.py --seed 1
+
+  registry:
+    # The compiler the registry runs on uploads must accept the sources. --offline: a change
+    # of the registry's compiler must not turn a pull request red; publish.yml checks that.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libblocksruntime-dev
+
+      - name: Install clever and Lean
+        run: .github/install-tools.sh toolchain
+
+      - name: Check with the registry's compiler
+        run: tests/registry.sh --offline

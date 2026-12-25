@@ -33,6 +33,8 @@ jobs:
         run: tests/run.sh
       - name: README examples
         run: tests/readme.sh
+      - name: Check with the registry's compiler
+        run: tests/registry.sh
       - name: Differential tests
         run: python3 tests/differential.py --seed 1
       - name: Fuzz

@@ -110,6 +110,14 @@ whose guard never holds on the samples fails the checks.
 `axioms`, `unsafe`, `sorry` and `axiom` checks pass. The checks about `@noabort`, C exports
 and WebAssembly do not apply.
 
+## The registry's compiler
+
+The registry compiles uploads with the self-hosted compiler `cleverc`. `tests/registry.sh`
+checks `src/` with `cleverc` at commit 13b0f86, the one the registry reported on 2026-12-25,
+using the standard library and prelude of the local toolchain (the registry has its own
+standard library). This shows that the compiler accepts the sources. It proves no law, and
+only the registry itself can confirm an upload.
+
 ## 4. Assumed (trusted base)
 
 - The Lean 4.34.0 kernel.

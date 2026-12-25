@@ -12,11 +12,18 @@
 ```sh
 tests/run.sh                          # check, format, proofs, tests, examples, dry-run pack
 tests/readme.sh                       # every clever block of README.md
+tests/registry.sh                     # the registry's compiler accepts src/
 python3 tests/differential.py --seed 1
 python3 tests/fuzz.py --seed 1
 ```
 
-All must pass before a change is merged. CI runs these four.
+All must pass before a change is merged. CI runs these five, `registry.sh` with `--offline`.
+
+The registry compiles uploads with `cleverc`, a different compiler from `clever`, and
+`clever-pkg publish --dry-run` does not use it. `tests/registry.sh` builds `cleverc` at the
+pinned commit (about a minute; `CLEVERC_CORE=path` reuses a build) and checks `src/` with it.
+Without `--offline` it also fails when the registry has moved to another commit; then update
+`PIN` in the script and run it again.
 
 Optional: `differential.py --rust` (first `cargo build --release --locked` in
 `tests/diff_rust`), `differential.py --papaparse` (first `npm ci` in `tests/diff_papaparse`)
