@@ -179,8 +179,8 @@ compiler established and what it did not. The numbers of the run on 2026-12-25 (
 
 | Line | Value | Meaning |
 |---|---|---|
-| proven, removed checks | 1260 | run-time checks (bounds, overflow, measure and others) removed because the compiler showed they cannot fail |
-| checked, trap sites | 1380 | checks that remain and end the process if they fail |
+| proven, removed checks | 1293 | run-time checks (bounds, overflow, measure and others) removed because the compiler showed they cannot fail |
+| checked, trap sites | 1387 | checks that remain and end the process if they fail |
 | assumed, laws | 1 not proven (not checked) | a law that the report did not establish |
 
 A remaining trap site is not a known failure: it is a check the compiler did not remove. The
