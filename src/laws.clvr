@@ -49,6 +49,27 @@ internal fun quotedText(f: &Str, t: U8, r: &Str): Str =
 // The same with `f` written as it is.
 internal fun plainText(f: &Str, t: U8, r: &Str): Str = app(f, Str.Cons(t, r.share()))
 
+// Facts about one step of the parser.
+law step_valid(s: U8, c: U8, d: U8, l: U8): s > 7u8 || step(s, c, d, l) <= 7u8
+  proof by bv
+
+// Strict mode refuses a quote in an unquoted field and a byte after a closing quote.
+law strict_never_lenient(c: U8, d: U8): step(1u8, 34u8, d, 0u8) == 6u8
+  && (special(c, d) || step(3u8, c, d, 0u8) == 7u8)
+  proof by bv
+
+// A byte that the writer does not quote for is read back as contents.
+law quoting_covers_structure(c: U8, d: U8, l: U8): special(c, d)
+  || (step(0u8, c, d, l) == 1u8 && step(1u8, c, d, l) == 1u8 && emits(1u8, c, d, l))
+  proof by bv
+
+law quoted_stays(c: U8, d: U8, l: U8): step(2u8, c, d, l) == 2u8 || step(2u8, c, d, l) == 3u8
+  proof by bv
+
+law no_silent_drop(s: U8, c: U8, d: U8, l: U8): s > 3u8 || step(s, c, d, l) >= 4u8
+  || emits(s, c, d, l) || c == 34u8
+  proof by bv
+
 law quoted_roundtrip(f: Str, t: U8, r: Str, d: U8, l: U8): !okDelim(d) || !ends(t, d)
   || (dec(quotedText(f, t, r), 0u8, d, l) == f && rest(quotedText(f, t, r), 0u8, d, l) == r)
   proof by lean:

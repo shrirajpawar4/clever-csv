@@ -1,0 +1,32 @@
+package csv
+
+// Parses all of `input` with `parseConfig()`.
+fun parse(input: &Bytes): Result<Table, CsvError> = parseWith(input, parseConfig())
+
+// Parses all of `input`. With `hasHeader` the first record is the header, not a row.
+fun parseWith(input: &Bytes, c: &ParseConfig): Result<Table, CsvError> {
+  var cur = Cursor(startOf(input, c)?, 0u64, 0u64)
+  var out = Fields(Buf<U8>(), Buf<U64>())
+  var recordEnds = Buf<U64>()
+  var more = true
+  while (more) decreases (input.len -% cur.pos) {
+    more = advance(input, c, cur, out, true)?
+    if (more) { recordEnds.push(out.ends.len) }
+  }
+  val headerRows = if (c.hasHeader && recordEnds.len > 0u64) { 1u64 } else { 0u64 }
+  Ok(tableOf(out, recordEnds, headerRows))
+}
+
+// Makes every check `parseWith` makes and returns the number of records, the header
+// included. Field contents are not stored, except the header names.
+fun validate(input: &Bytes, c: &ParseConfig): Result<U64, CsvError> {
+  var cur = Cursor(startOf(input, c)?, 0u64, 0u64)
+  var out = Fields(Buf<U8>(), Buf<U64>())
+  var more = true
+  while (more) decreases (input.len -% cur.pos) {
+    more = advance(input, c, cur, out, c.hasHeader && cur.row == 0u64)?
+    out.bytes.clear()
+    out.ends.clear()
+  }
+  Ok(cur.row)
+}
