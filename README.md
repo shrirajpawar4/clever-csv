@@ -8,32 +8,25 @@ It is not built like the official format libraries: it allocates, returns owned 
 can trap when the program's heap limit is reached. It is not `@noabort(strict)` and has no
 `export fun`, so it is called from CleverLang only, not from C, Rust, Python or JavaScript.
 
-Version 0.1.0. Not yet published to the registry. As of 2026-12-25 we found no CSV package
+Version 0.1.0. Before it, as of 2026-12-25, we found no CSV package
 in the CleverLang registry or in the `cleverlang` organization
 ([research notes](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/research.md)).
 
 ## Install
 
-Requires CleverLang 0.4.2. The package name is `csv`; in the registry it will be
-`@shrirajpawar4/csv`.
+Requires CleverLang 0.4.2. In a directory with a `clever.toml`:
 
-Until it is published, clone the repository next to your project and depend on the path:
+```sh
+clever-pkg add @shrirajpawar4/csv    # pins the version's hash and `caps = []` in clever.toml
+clever lock --accept                 # records the dependency's trust surface in clever.lock
+clever build --release
+```
+
+The package is imported as `csv`. To use a clone instead, depend on its path:
 
 ```toml
 [deps]
 csv = { path = "../clever-csv", caps = [] }
-```
-
-```sh
-clever lock --accept    # records the dependency's trust surface in clever.lock
-clever build --release
-```
-
-After it is published:
-
-```sh
-clever-pkg add @shrirajpawar4/csv
-clever lock --accept && clever build --release
 ```
 
 `caps = []` states that the package is handed no file system, network, clock or randomness;
@@ -453,7 +446,7 @@ See [docs/security.md](https://github.com/shrirajpawar4/clever-csv/blob/main/doc
 
 - CleverLang 0.4.2 and Lean 4.34.0 (the latter only to check the proofs).
 - Accepted by the registry's compiler commit 13b0f86 (checked locally with `tests/registry.sh`).
-- Built and tested only on macOS arm64. The CI configuration also names Linux x86-64 but has not been run. Other targets, including WebAssembly, are untested.
+- Built and tested on macOS arm64 and, in CI, Linux x86-64. Other targets, including WebAssembly, are untested.
 - The format follows RFC 4180, with the extensions listed under Behavior. Line ends written by default are CR LF.
 
 ## Benchmarks
