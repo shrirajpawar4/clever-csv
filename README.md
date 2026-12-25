@@ -1,17 +1,16 @@
-# clever-csv
+# @shrirajpawar4/csv
 
 CSV parsing and serialization written in CleverLang: configurable delimiters, strict and
 lenient modes, errors with byte offsets, optional limits for untrusted input. No
 dependencies, no `unsafe`, no `extern`, no capabilities.
 
-Version 0.1.0. Not yet published to the registry.
+It is not built like the official format libraries: it allocates, returns owned values and
+can trap when the program's heap limit is reached. It is not `@noabort(strict)` and has no
+`export fun`, so it is called from CleverLang only, not from C, Rust, Python or JavaScript.
 
-## Why
-
-As of 2026-12-25 we found no CSV package in the CleverLang registry or in the `cleverlang`
-organization (see [docs/research.md](docs/research.md)). This package is meant to be a small
-one whose behavior is written down, and which says exactly which parts are proven and which
-are only tested.
+Version 0.1.0. Not yet published to the registry. As of 2026-12-25 we found no CSV package
+in the CleverLang registry or in the `cleverlang` organization
+([research notes](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/research.md)).
 
 ## Install
 
@@ -72,14 +71,7 @@ A build has a heap limit of 64 MiB unless the program says otherwise. The progra
 not the library, with `@limits(heap = ..)` after the imports of its entry file. Reaching the
 limit ends the process with a trap; it is not an error value.
 
-## Parsing
-
-| Function | Result |
-|---|---|
-| `parse(input)` | a `Table` of all records, with the default options |
-| `parseWith(input, config)` | a `Table` with your options |
-| `validate(input, config)` | the number of records; makes the same checks, stores no contents except header names |
-| `reader(config)`, `Reader.next(input, record)` | one record at a time, reusing one `Record` |
+### Header names
 
 With `hasHeader`, the first record is the header. Row numbers of a `Table` then start at the
 record after it. Duplicate header names are an error.
@@ -105,6 +97,8 @@ fun main(io: Io): U8 {
   }
 }
 ```
+
+### One record at a time
 
 `Reader` does not build a table, so its memory use beyond the input is bounded by the
 largest record. The input itself must still be in memory, and every call of `next` must be
@@ -142,35 +136,7 @@ fun main(io: Io): U8 {
 }
 ```
 
-### Behavior
-
-| Input | Behavior |
-|---|---|
-| line ends | outside quotes CR, LF and CR LF each end a record; they may be mixed |
-| final line end | optional; it does not start another record |
-| empty input, or a BOM only | zero records (and, with `hasHeader`, no header) |
-| blank line | one record with one empty field; with `skipBlankLines` it is skipped. A line holding `""` is not blank |
-| `a,` | two fields, the second empty |
-| quote inside an unquoted field | strict: `UnexpectedQuote`. Lenient: an ordinary byte |
-| byte after a closing quote | strict: `InvalidAfterQuote`. Lenient: kept, and the rest of the field is read as unquoted, so `"a"b` is `ab` |
-| end of input inside quotes | `UnterminatedQuote` in both modes; the offset is that of the opening quote |
-| spaces | data; never trimmed |
-| BOM | a leading EF BB BF is skipped unless `skipBom` is false |
-| NUL and other bytes | data |
-
-Fields are bytes. UTF-8 is not required unless `requireUtf8` is set.
-
-## Serialization
-
-| Function | Result |
-|---|---|
-| `serialize(rows)` | bytes, with `writeConfig()` |
-| `serializeWith(rows, config)` | bytes with your options |
-| `serializeWithHeader(header, rows, config)` | the header, then the rows |
-| `table.serialize(config)` | a parsed table, header first if there is one |
-| `appendRecord(out, record, config)` | appends one record to a `Buf<U8>`, returns its length |
-| `writeRecord(out, at, record, config)` | writes into a fixed `Bytes` from offset `at`, returns the new offset |
-| `recordSize(record, config)`, `serializedSize(rows, config)` | the size, without writing |
+### Writing
 
 Every record ends with the line ending, CR LF by default. A field is quoted when `quoteAll`
 is set; when it holds the delimiter, a quote, CR or LF; when it is the only field of its
@@ -242,6 +208,148 @@ record to have the same number of fields and otherwise return `InconsistentWidth
 records of different widths, such as a table parsed with `flexible`, call `appendRecord`
 for each.
 
+## Functions
+
+Inputs are byte slices; row and column numbers start at 0. A failure is a `CsvError` value
+(see [Errors](#errors)); a call that fails returns no partial result.
+
+Reading:
+
+- `parse(input)`: a `Table` of all records with the default options; fails on a malformed quote or on records of different widths.
+- `parseWith(input, config)`: the same with your options.
+- `validate(input, config)`: the number of records, the header included, after the same checks; stores no contents except header names.
+- `parseConfig()`: the default `ParseConfig`.
+- `reader(config)`: a `Reader`; fails when the delimiter is not valid.
+- `Reader.next(input, record)`: puts the next record into `record`; false at the end. After an error every later call returns the same error.
+- `record()`: an empty `Record`.
+- `Record.len()`: the number of fields.
+- `Record.get(col)`: a copy of a field; `ColumnOutOfRange` when there is none.
+- `Record.clear()`: removes the fields, keeping the storage.
+
+The parsed table (row numbers do not count the header):
+
+- `Table.rowCount()`: the number of rows.
+- `Table.columnCount(row)`: the number of fields of a row; `RowOutOfRange`.
+- `Table.get(row, col)`: an owned copy of a field; `RowOutOfRange` or `ColumnOutOfRange`.
+- `Table.fieldEquals(row, col, b)`: whether the field is exactly `b`, without a copy.
+- `Table.appendField(out, row, col)`: appends the field to a `Buf<U8>` and returns its length.
+- `Table.hasHeader()`: whether a header was read.
+- `Table.headerCount()`: the number of header names, 0 without a header.
+- `Table.header(col)`: a copy of a header name; `ColumnOutOfRange`.
+- `Table.findColumn(name)`: the column with that header name, or null.
+- `Table.requireColumn(name)`: the same, failing with `MissingHeader` or `MissingColumn`.
+- `Table.getByName(row, name)`: the field of a row in that column.
+- `Table.serialize(config)`: the table as bytes, the header first if there is one; `InconsistentWidth` when rows differ in width.
+
+Writing (`rows` is a `Buf<Buf<Bytes>>`, `rec` a `Buf<Bytes>`):
+
+- `writeConfig()`: the default `WriteConfig`.
+- `serialize(rows)`: bytes, with `writeConfig()`; all rows must have the same width.
+- `serializeWith(rows, config)`: the same with your options.
+- `serializeWithHeader(header, rows, config)`: the header, then the rows.
+- `serializedSize(rows, config)`: the number of bytes, without writing.
+- `recordSize(rec, config)`: the size of one record with its line ending.
+- `appendRecord(out, rec, config)`: appends one record to a `Buf<U8>` and returns its length; on an error `out` is unchanged.
+- `writeRecord(out, at, rec, config)`: writes into a fixed `Bytes` from offset `at` and returns the new offset; `BufferTooSmall` with the needed size, nothing written.
+
+Types: `Table`, `Record`, `Reader`, `ParseConfig`, `WriteConfig`,
+`CsvError(kind, offset, row, column)` with `message()`, and the enums `ErrorKind`,
+`LineEnding` and `FormulaPolicy`.
+
+## Laws
+
+The package is partly verified. "Proven" holds for every input of the law's types; "tested"
+means run on generated inputs, not proven. The trusted base and what no law states are in
+[docs/verification.md](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/verification.md).
+
+### Proven by Lean
+
+- `quoted_roundtrip`: a field written between quotes is read back by the parser's transition function, which leaves exactly the rest of the input.
+- `plain_roundtrip`: the same for a field that needs no quotes.
+
+Both speak about a list model of a field, not about the byte buffers of the parser and writer.
+
+### Proven by the Clever kernel
+
+- `step_valid`: a step from a valid state gives a valid state.
+- `strict_never_lenient`: strict mode refuses a stray quote and a byte after a closing quote.
+- `quoting_covers_structure`: a byte the writer does not quote for is read as contents.
+- `quoted_stays`: inside quotes a byte leaves the parser inside quotes or just after one.
+- `no_silent_drop`: a byte that is not a quote, ends nothing and raises no error is part of the field.
+- `quote_never_delimits`: a quote never ends a field, and a valid delimiter is ASCII.
+- `plain_run_is_step`: the bytes copied as one run of an unquoted field are those the transition function keeps in it.
+- `quoted_run_is_step`: the same inside quotes.
+- `stops_is_special`: the parser's run search and the writer's quoting rule name the same bytes.
+- `addSize_overflow`: the writer's size sum answers null exactly when it would wrap.
+- `addSize_value`: otherwise it answers the sum.
+
+Also proven, as postconditions: the writer's size loop equals its recursive definition
+(`bodySize`), and a loop of `step` over a buffer equals its own (`scanStates`, a loop apart
+from the parser's).
+
+### Tested, not proven
+
+- `parse_is_spec`: the parser agrees with a byte-at-a-time version, on random bytes.
+- `parse_is_spec_csv`: the same on inputs built from CSV's own characters.
+- `find_stop_agrees`: the search for a delimiter, quote, CR or LF, 64 bytes at a time, agrees with a byte loop.
+- `find_quote_agrees`: the same for the search for a quote.
+- `utf8_offset_agrees`: a UTF-8 error offset is found exactly when the bytes are not UTF-8.
+- `rows_roundtrip`: written rows parse back to the same rows and are written again as the same bytes.
+- `record_size_matches`: `recordSize` equals what `appendRecord` appends.
+- `write_matches_append`: `writeRecord` puts what `appendRecord` appends, or leaves the buffer.
+- `validate_agrees`: `validate` gives the record count or error of `parseWith`.
+- `reader_agrees`: `Reader` delivers the records and error of `parseWith`.
+- `Eq.symmetric<Str>`, `Eq.transitive<Str>`: equality of the list type the laws use.
+
+## Errors
+
+Failures are values of type `CsvError(kind, offset, row, column)`. `offset` is a 0-based
+byte offset into the input, a BOM included; `row` and `column` are 0-based, and the header
+is row 0 while parsing. `message()` returns a fixed text for the kind.
+
+| `ErrorKind` | `offset`, `row`, `column` (0 where not listed) |
+|---|---|
+| `InvalidDelimiter` | none |
+| `UnterminatedQuote` | the opening quote; row and column of the field |
+| `UnexpectedQuote` | the quote; row, column |
+| `InvalidAfterQuote` | the byte after the closing quote; row, column |
+| `InconsistentWidth` | parsing: start of the record; row; first missing or extra column. Writing: offset 0 |
+| `DuplicateHeader` | the second field of that name; its column |
+| `MissingHeader`, `MissingColumn` | none |
+| `RowOutOfRange` | the row asked for (not counting the header), and the column or 0 |
+| `ColumnOutOfRange` | the row and column asked for (row 0 for a header or a `Record`) |
+| `InvalidUtf8` | the first byte that starts no valid sequence |
+| `FieldTooLong` | the first byte over the limit; row, column |
+| `TooManyColumns` | the delimiter that starts the field over the limit (the record's start when the limit is 0); row, column |
+| `TooManyRecords` | start of the record over the limit; row |
+| `EmptyRecord` | writing: row |
+| `BufferTooSmall` | `offset` is the number of bytes needed |
+| `SizeOverflow`, `FormulaRejected` | writing: row, column (for `SizeOverflow` the column may be 0) |
+
+While writing, `row` counts records of the output, so a header is row 0.
+
+```clever
+package errors
+
+import csv.*
+
+fun main(io: Io): U8 {
+  val (out, _, _, _, _, _, _, _) = io
+  val result = parse(b"a,b\nc,\"d")
+  when (result) {
+    is Ok -> 1u8
+    is Err -> {
+      val e = result.error
+      out.println(e.message())
+      if (e.kind == ErrorKind.UnterminatedQuote && e.offset == 6u64 && e.row == 1u64 &&
+          e.column == 1u64) { 0u8 } else { 1u8 }
+    }
+  }
+}
+```
+
+After a `Reader` returns an error, every later call returns the same error.
+
 ## Configuration
 
 Start from `parseConfig()` or `writeConfig()` and change fields with `copy`.
@@ -297,114 +405,23 @@ fun main(io: Io): U8 {
 }
 ```
 
-## Errors
+## Behavior
 
-Failures are values of type `CsvError(kind, offset, row, column)`. `offset` is a 0-based
-byte offset into the input, a BOM included; `row` and `column` are 0-based, and the header
-is row 0 while parsing. `message()` returns a fixed text for the kind.
-
-| `ErrorKind` | `offset`, `row`, `column` (0 where not listed) |
+| Input | Behavior |
 |---|---|
-| `InvalidDelimiter` | none |
-| `UnterminatedQuote` | the opening quote; row and column of the field |
-| `UnexpectedQuote` | the quote; row, column |
-| `InvalidAfterQuote` | the byte after the closing quote; row, column |
-| `InconsistentWidth` | parsing: start of the record; row; first missing or extra column. Writing: offset 0 |
-| `DuplicateHeader` | the second field of that name; its column |
-| `MissingHeader`, `MissingColumn` | none |
-| `RowOutOfRange` | the row asked for (not counting the header), and the column or 0 |
-| `ColumnOutOfRange` | the row and column asked for (row 0 for a header or a `Record`) |
-| `InvalidUtf8` | the first byte that starts no valid sequence |
-| `FieldTooLong` | the first byte over the limit; row, column |
-| `TooManyColumns` | the delimiter that starts the field over the limit (the record's start when the limit is 0); row, column |
-| `TooManyRecords` | start of the record over the limit; row |
-| `EmptyRecord` | writing: row |
-| `BufferTooSmall` | `offset` is the number of bytes needed |
-| `SizeOverflow`, `FormulaRejected` | writing: row, column (for `SizeOverflow` the column may be 0) |
+| line ends | outside quotes CR, LF and CR LF each end a record; they may be mixed |
+| final line end | optional; it does not start another record |
+| empty input, or a BOM only | zero records (and, with `hasHeader`, no header) |
+| blank line | one record with one empty field; with `skipBlankLines` it is skipped. A line holding `""` is not blank |
+| `a,` | two fields, the second empty |
+| quote inside an unquoted field | strict: `UnexpectedQuote`. Lenient: an ordinary byte |
+| byte after a closing quote | strict: `InvalidAfterQuote`. Lenient: kept, and the rest of the field is read as unquoted, so `"a"b` is `ab` |
+| end of input inside quotes | `UnterminatedQuote` in both modes; the offset is that of the opening quote |
+| spaces | data; never trimmed |
+| BOM | a leading EF BB BF is skipped unless `skipBom` is false |
+| NUL and other bytes | data |
 
-While writing, `row` counts records of the output, so a header is row 0.
-
-```clever
-package errors
-
-import csv.*
-
-fun main(io: Io): U8 {
-  val (out, _, _, _, _, _, _, _) = io
-  val result = parse(b"a,b\nc,\"d")
-  when (result) {
-    is Ok -> 1u8
-    is Err -> {
-      val e = result.error
-      out.println(e.message())
-      if (e.kind == ErrorKind.UnterminatedQuote && e.offset == 6u64 && e.row == 1u64 &&
-          e.column == 1u64) { 0u8 } else { 1u8 }
-    }
-  }
-}
-```
-
-After a `Reader` returns an error, every later call returns the same error.
-
-## API
-
-```text
-parse(input: &Bytes): Result<Table, CsvError>
-parseWith(input: &Bytes, c: &ParseConfig): Result<Table, CsvError>
-validate(input: &Bytes, c: &ParseConfig): Result<U64, CsvError>
-
-parseConfig(): ParseConfig
-writeConfig(): WriteConfig
-
-Table.rowCount(): U64
-Table.columnCount(row): Result<U64, CsvError>
-Table.get(row, col): Result<Bytes, CsvError>                 an owned copy
-Table.fieldEquals(row, col, b: &Bytes): Result<Bool, CsvError>
-Table.appendField(out: &mut Buf<U8>, row, col): Result<U64, CsvError>
-Table.hasHeader(): Bool
-Table.headerCount(): U64
-Table.header(col): Result<Bytes, CsvError>
-Table.findColumn(name: &Bytes): U64?
-Table.requireColumn(name: &Bytes): Result<U64, CsvError>
-Table.getByName(row, name: &Bytes): Result<Bytes, CsvError>
-Table.serialize(c: &WriteConfig): Result<Bytes, CsvError>
-
-reader(c: ParseConfig): Result<Reader, CsvError>
-Reader.next(input: &Bytes, rec: &mut Record): Result<Bool, CsvError>   false at the end
-record(): Record
-Record.len(): U64
-Record.get(col): Result<Bytes, CsvError>
-Record.clear()
-
-recordSize(rec: &Buf<Bytes>, c: &WriteConfig): Result<U64, CsvError>
-appendRecord(out: &mut Buf<U8>, rec: &Buf<Bytes>, c: &WriteConfig): Result<U64, CsvError>
-writeRecord(out: &mut Bytes, at: U64, rec: &Buf<Bytes>, c: &WriteConfig): Result<U64, CsvError>
-serializedSize(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<U64, CsvError>
-serialize(rows: &Buf<Buf<Bytes>>): Result<Bytes, CsvError>
-serializeWith(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<Bytes, CsvError>
-serializeWithHeader(header: &Buf<Bytes>, rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<Bytes, CsvError>
-
-CsvError(kind, offset, row, column), CsvError.message(): Bytes
-enum ErrorKind, LineEnding, FormulaPolicy
-```
-
-More programs are in [examples/](examples), and the design is described in
-[docs/architecture.md](docs/architecture.md).
-
-## Verification status
-
-The package is partly verified. Details, the full list of laws and the trusted base are in
-[docs/verification.md](docs/verification.md).
-
-- Proven by Lean, for all inputs: a field written quoted (or unquoted, if it needs no
-  quotes) is recovered by the parser's transition function, which leaves exactly the rest of
-  the input (`quoted_roundtrip`, `plain_roundtrip`). The laws speak about a list model of
-  the field, not about the byte buffers of the parser and writer.
-- Proven by the Clever kernel: facts about one step of the transition function, the size
-  arithmetic of the writer, and that two loops equal their recursive definitions.
-- Only tested: that the optimized parser agrees with a byte-at-a-time version, the
-  round trip of whole records through the public functions, and that `validate` and `Reader`
-  agree with `parse`.
+Fields are bytes. UTF-8 is not required unless `requireUtf8` is set.
 
 ## Security
 
@@ -418,44 +435,37 @@ The writer keeps such fields as they are by default. Set
 a spreadsheet and the data is not trusted. `Prefix` puts `'` before the field, which changes
 the data.
 
-See [docs/security.md](docs/security.md). To report a vulnerability see
-[SECURITY.md](SECURITY.md).
-
-## Compatibility
-
-- CleverLang 0.4.2 and Lean 4.34.0 (the latter only to check the proofs).
-- Built and tested only on macOS arm64. The CI configuration also names Linux x86-64 but has
-  not been run. Other targets, including WebAssembly, are untested.
-- The format follows RFC 4180, with the extensions listed under Behavior. Line ends written
-  by default are CR LF.
+See [docs/security.md](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/security.md). To report a vulnerability see
+[SECURITY.md](https://github.com/shrirajpawar4/clever-csv/blob/main/SECURITY.md).
 
 ## Limitations
 
+- Called from CleverLang only: there is no `export fun`, and it is not `@noabort(strict)`. It allocates, returns owned values and can trap at the heap limit.
 - The whole input must be in memory. There is no chunked or incremental input.
-- A `Table` holds a decoded copy of all fields, an 8-byte offset for each field and another
-  for each record, besides your input.
-- `Table.serialize` and the `serialize*` functions refuse records of different widths; use
-  `appendRecord`.
+- A `Table` holds a decoded copy of all fields, an 8-byte offset for each field and another for each record, besides your input.
+- `Table.serialize` and the `serialize*` functions refuse records of different widths; use `appendRecord`.
 - The quote character is fixed, and there is no escape character other than a doubled quote.
 - `writeRecord` allocates a temporary buffer.
 - The heap limit, 64 MiB by default, is set by the program that uses the library.
 - No type conversion, comment lines, trimming or dialect detection.
 
-## Benchmarks and comparison with other parsers
+## Compatibility
 
-`benchmarks/` holds a seeded workload generator and programs that run the same files
-through this library, Python's `csv` and the Rust `csv` crate. Results, with hardware,
-versions and method, are in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+- CleverLang 0.4.2 and Lean 4.34.0 (the latter only to check the proofs).
+- Accepted by the registry's compiler commit 13b0f86 (checked locally with `tests/registry.sh`).
+- Built and tested only on macOS arm64. The CI configuration also names Linux x86-64 but has not been run. Other targets, including WebAssembly, are untested.
+- The format follows RFC 4180, with the extensions listed under Behavior. Line ends written by default are CR LF.
 
-`tests/differential.py` compares the library with Python's `csv` module and with a separate
-model of the behavior table on seeded random inputs; with `--rust` or `--papaparse` it also
-compares with the Rust crate and with PapaParse. `tests/fuzz.py` is a seeded mutation
-fuzzer. These are tests, not proofs.
+## Benchmarks
+
+@BENCH@
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](https://github.com/shrirajpawar4/clever-csv/blob/main/CONTRIBUTING.md). Changes are listed in
+[CHANGELOG.md](https://github.com/shrirajpawar4/clever-csv/blob/main/CHANGELOG.md). More programs are in [examples/](https://github.com/shrirajpawar4/clever-csv/tree/main/examples), and the
+design is described in [docs/architecture.md](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/architecture.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/shrirajpawar4/clever-csv/blob/main/LICENSE).

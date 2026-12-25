@@ -1,6 +1,6 @@
 package csv
 
-// How to read CSV. Start from `parseConfig()` and change fields with `copy`.
+/// How to read CSV; start from `parseConfig()` and change fields with `copy`.
 data ParseConfig(
   val delimiter: U8,
   val lenient: Bool,
@@ -14,8 +14,7 @@ data ParseConfig(
   val maxRecords: U64
 )
 
-// Comma, strict, no header, uniform width, blank lines kept, BOM skipped, bytes not checked
-// for UTF-8, no limits.
+/// Comma, strict, no header, one width, blank lines kept, BOM skipped, no UTF-8 check, no limits.
 fun parseConfig(): ParseConfig = ParseConfig(
   44u8,
   false,
@@ -29,12 +28,14 @@ fun parseConfig(): ParseConfig = ParseConfig(
   0xFFFF_FFFF_FFFF_FFFFu64
 )
 
+/// The bytes the writer puts after every record.
 enum LineEnding { Lf, CrLf }
 
-// What the writer does with a field that starts with `=`, `+`, `-`, `@`, TAB or CR, which a
-// spreadsheet may read as a formula.
+// Such a field starts with `=`, `+`, `-`, `@`, TAB or CR.
+/// What the writer does with a field that a spreadsheet may read as a formula.
 enum FormulaPolicy { Keep, Reject, Prefix }
 
+/// How to write CSV; start from `writeConfig()` and change fields with `copy`.
 data WriteConfig(
   val delimiter: U8,
   val lineEnding: LineEnding,
@@ -42,5 +43,5 @@ data WriteConfig(
   val formulas: FormulaPolicy
 )
 
-// Comma, CR LF (RFC 4180), quotes only where needed, fields written as they are.
+/// Comma, CR LF (RFC 4180), quotes only where needed, fields written as they are.
 fun writeConfig(): WriteConfig = WriteConfig(44u8, LineEnding.CrLf, false, FormulaPolicy.Keep)

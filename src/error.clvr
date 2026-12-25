@@ -1,5 +1,6 @@
 package csv
 
+/// Why a call failed.
 @derive(Eq)
 enum ErrorKind {
   InvalidDelimiter,
@@ -48,9 +49,11 @@ enum ErrorKind {
 //   FormulaRejected    row, column (writing)
 //
 // Writing functions count rows in the output (a header is row 0).
+/// A failure: its kind and where it happened; which fields apply to which kind is listed above.
 @derive(Eq)
 data CsvError(val kind: ErrorKind, val offset: U64, val row: U64, val column: U64)
 
+/// A fixed English text for the kind.
 fun CsvError.message(&this): Bytes = when (this.kind) {
   ErrorKind.InvalidDelimiter -> b"delimiter must be ASCII and not a quote, CR or LF"
   ErrorKind.UnterminatedQuote -> b"quoted field is not closed"

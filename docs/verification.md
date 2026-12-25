@@ -43,6 +43,8 @@ do not speak about `scanRecord`, about `emitField`, or about the joining of CR a
 | `strict_never_lenient` | strict mode refuses a quote in an unquoted field, and an ordinary byte after a closing quote |
 | `quoting_covers_structure` | a byte the writer does not quote for is read as contents, at the start of a field and inside it |
 | `quoted_stays` | inside quotes, the next state is inside quotes or after a quote |
+| `plain_run_is_step`, `quoted_run_is_step` | the bytes at which the run search stops are those on which `step` leaves the unquoted or quoted state |
+| `stops_is_special` | the run search and the writer's quoting rule name the same bytes |
 | `no_silent_drop` | from the four reading states, a byte other than a quote that does not end the field or raise an error belongs to the contents |
 | `quote_never_delimits` | with a valid delimiter a quote never ends a field, and the delimiter is ASCII |
 | `addSize_overflow` | `addSize` answers null exactly when the sum wraps |
@@ -77,6 +79,7 @@ Not proven. Each law here is run by `clever test` on generated inputs, and liste
 |---|---|
 | `parse_is_spec` | the optimized parser gives the same table or error as the byte-at-a-time `parseSpec`, on random bytes (any delimiter, strict or lenient, any width) |
 | `parse_is_spec_csv` | the same on inputs built from CSV's own characters, comma delimiter |
+| `find_stop_agrees`, `find_quote_agrees` | the run searches agree with a byte loop, on inputs long enough to be searched in blocks |
 | `utf8_offset_agrees` | the UTF-8 error offset is the length exactly when the prelude says the bytes are UTF-8 |
 | `rows_roundtrip` | rows written by `serializeWith` parse back to the same rows and are written again as the same bytes |
 | `record_size_matches` | `recordSize` equals what `appendRecord` appends |
@@ -85,7 +88,7 @@ Not proven. Each law here is run by `clever test` on generated inputs, and liste
 | `reader_agrees` | `Reader` delivers the records and error of `parseWith` |
 | `Eq.symmetric<Str>`, `Eq.transitive<Str>` | equality of the list type |
 
-Also tested: the unit tests in `tests/unit` and `src/machine_test.clvr`, the programs in
+Also tested: the unit tests in `tests/unit` and `tests/machine_test.clvr`, the programs in
 `examples/`, the README examples (`tests/readme.sh`), differential comparison
 (`tests/differential.py`) and fuzzing (`tests/fuzz.py`).
 
@@ -110,7 +113,7 @@ Tested, not proven. `tests/mutate.sh` changes one function at a time and asks
 The command counts only the laws of the file it is given, so the script first joins the
 sources, without tests, into one file. Mutants that no law killed were then applied one by
 one to a copy of the package, and the unit tests of `tests/unit` and
-`src/machine_test.clvr` were run on them.
+`tests/machine_test.clvr` were run on them.
 
 | Function | Mutants | Do not compile | Killed by a law | No law, killed by a test | Equivalent |
 |---|---|---|---|---|---|
@@ -158,7 +161,7 @@ only the registry itself can confirm an upload.
 
 ## What `clever trust` tells a consumer
 
-`clever trust src/parse.clvr` reports, for the code a build of that file contains, what the
+`clever trust src/csv.clvr` reports, for the code a build of that file contains, what the
 compiler established and what it did not. The numbers of the run on 2026-12-25 (CleverLang
 0.4.2, macOS arm64, built through C):
 

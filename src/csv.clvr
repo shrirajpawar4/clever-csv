@@ -1,9 +1,12 @@
 package csv
 
-// Parses all of `input` with `parseConfig()`.
+// CSV parsing and serialization. This file has the three whole-input functions; table.clvr,
+// reader.clvr and write.clvr hold the rest of the API.
+
+/// Parses all of `input` with `parseConfig()`.
 fun parse(input: &Bytes): Result<Table, CsvError> = parseWith(input, parseConfig())
 
-// Parses all of `input`. With `hasHeader` the first record is the header, not a row.
+/// Parses all of `input`; with `hasHeader` the first record is the header, not a row.
 fun parseWith(input: &Bytes, c: &ParseConfig): Result<Table, CsvError> {
   var cur = Cursor(startOf(input, c)?, 0u64, 0u64)
   var out = Fields(Buf<U8>(), Buf<U64>())
@@ -17,8 +20,8 @@ fun parseWith(input: &Bytes, c: &ParseConfig): Result<Table, CsvError> {
   Ok(tableOf(out, recordEnds, headerRows))
 }
 
-// Makes every check `parseWith` makes and returns the number of records, the header
-// included. Field contents are not stored, except the header names.
+// Field contents are not stored, except the header names.
+/// The number of records, the header included, after every check `parseWith` makes.
 fun validate(input: &Bytes, c: &ParseConfig): Result<U64, CsvError> {
   var cur = Cursor(startOf(input, c)?, 0u64, 0u64)
   var out = Fields(Buf<U8>(), Buf<U64>())

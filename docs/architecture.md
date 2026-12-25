@@ -5,9 +5,11 @@
 ```text
 machine.clvr   step, emits: the transition function (8 states, one byte at a time)
    |
+runs.clvr      where a run of ordinary bytes ends, 64 bytes at a time
+   |
 scan.clvr      scanRecord, advance: one record from an offset; limits, width, header check
    |
-parse.clvr     parse, parseWith, validate        reader.clvr   Reader, Record
+csv.clvr       parse, parseWith, validate        reader.clvr   Reader, Record
 table.clvr     Table: decoded contents and offsets
 write.clvr     the writer: check and measure, then write
 config.clvr, error.clvr     options and errors
@@ -32,7 +34,12 @@ with.
 `parseWith`, `validate` and `Reader.next` all call `advance`, which calls `scanRecord`.
 There is one copy of the parsing logic. `scanRecord` takes each state change from `step` and
 `emits`. In the unquoted and quoted states it additionally finds the end of a run of bytes
-that `step` keeps in the same state and appends the run in one copy. CR LF is joined into
+that `step` keeps in the same state and appends the run in one copy. `runs.clvr` does the
+search: the first 16 bytes one by one, then 64 bytes at a time with vector comparisons. In
+lenient mode a quote does not end an unquoted run. That the bytes searched for are the ones
+`step` leaves the state on is proven (`plain_run_is_step`, `quoted_run_is_step`); that the
+search finds the first of them is tested (`find_stop_agrees`, `find_quote_agrees` and a test
+with a match at every position). CR LF is joined into
 one record end by `scanRecord`, not by `step`.
 
 `spec.clvr` holds `parseSpec`, a second parser that does the same byte by byte with `push`.
@@ -69,7 +76,9 @@ Limits are checked before the byte that would exceed them is appended.
 
 Every public writing function first checks the delimiter, the widths and the formula policy
 and computes the exact size with overflow checks. Only then does it write, so a failed call
-leaves the output unchanged. A field is quoted when `quoteAll` is set, when it holds the
+leaves the output unchanged. `Table.serialize` notes while measuring which fields need
+quotes, one bit per field, and does not search them a second time. A field of 64 bytes or
+more is searched with `runs.clvr`; shorter ones byte by byte. A field is quoted when `quoteAll` is set, when it holds the
 delimiter, a quote, CR or LF, when it is a record's only field and empty (it would otherwise
 be a blank line), when it begins with a BOM (the reader would otherwise skip it), and when
 the delimiter is `'` and the formula prefix is added.

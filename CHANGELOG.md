@@ -16,5 +16,9 @@ First version.
 - `tests/mutate.sh` runs mutation testing over the laws; tests were added for the cases it
   showed nothing to pin down (error positions, the largest size, quoting with `'` as
   delimiter, `validate` storing nothing).
+- Runs of ordinary bytes are searched 64 bytes at a time, and `Table.serialize` decides
+  once per field whether to quote it.
+- The entry file is `src/csv.clvr`; every public declaration has a doc comment; the
+  internal tests are in `tests/`.
 - Field-level round-trip laws proven by Lean; further laws proven by the Clever kernel;
   whole-parser and whole-record laws tested.

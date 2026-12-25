@@ -159,23 +159,22 @@ private fun emitRecord(out: &mut Buf<U8>, rec: &Buf<Bytes>, c: &WriteConfig) {
   emitEnding(out, c)
 }
 
-// The number of bytes `rec` takes, its line ending included.
+/// The number of bytes `rec` takes, its line ending included.
 fun recordSize(rec: &Buf<Bytes>, c: &WriteConfig): Result<U64, CsvError> {
   checkWriter(c)?
   sizeOfRow(rec, c, 0u64)
 }
 
-// Appends the record and returns the number of bytes appended; on an error `out` is
-// unchanged.
+/// Appends the record and returns the number of bytes appended; on an error `out` is unchanged.
 fun appendRecord(out: &mut Buf<U8>, rec: &Buf<Bytes>, c: &WriteConfig): Result<U64, CsvError> {
   val size = recordSize(rec, c)?
   emitRecord(out, rec, c)
   Ok(size)
 }
 
-// Writes the record into `out` from offset `at` and returns the offset after it. When it does
-// not fit, the error is BufferTooSmall, its `offset` is the number of bytes needed and
-// nothing is written.
+// When it does not fit, the error is BufferTooSmall, its `offset` is the number of bytes
+// needed and nothing is written.
+/// Writes the record into `out` from offset `at` and returns the offset after it.
 fun writeRecord(
   out: &mut Bytes,
   at: U64,
@@ -192,7 +191,7 @@ fun writeRecord(
   Ok(at + size)
 }
 
-// The number of bytes `serializeWith` produces; every check it makes is made here.
+/// The number of bytes `serializeWith` produces; every check it makes is made here.
 fun serializedSize(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<U64, CsvError> {
   checkWriter(c)?
   var total = 0u64
@@ -205,9 +204,10 @@ fun serializedSize(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<U64, CsvErro
   Ok(total)
 }
 
-// Writes the rows with `writeConfig()`. All rows must have the same number of fields.
+/// The rows written with `writeConfig()`; all rows must have the same number of fields.
 fun serialize(rows: &Buf<Buf<Bytes>>): Result<Bytes, CsvError> = serializeWith(rows, writeConfig())
 
+/// The rows written with `c`; all rows must have the same number of fields.
 fun serializeWith(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<Bytes, CsvError> {
   val total = serializedSize(rows, c)?
   var out = Buf<U8>.withCapacity(total)
@@ -215,7 +215,7 @@ fun serializeWith(rows: &Buf<Buf<Bytes>>, c: &WriteConfig): Result<Bytes, CsvErr
   Ok(out)
 }
 
-// `header` as record 0, then the rows, which must have as many fields as it.
+/// `header` as record 0, then the rows, which must have as many fields as it.
 fun serializeWithHeader(
   header: &Buf<Bytes>,
   rows: &Buf<Buf<Bytes>>,

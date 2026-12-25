@@ -1,7 +1,8 @@
 package csv
 
-// A parsed file: the decoded contents of all fields, one after the other, and where each
-// field and each record ends.
+// The contents of all fields lie one after the other; the offsets say where each field and
+// each record ends.
+/// A parsed file, owning the decoded contents of its fields.
 data Table(
   private val bytes: Buf<U8>,
   private val fieldEnds: Buf<U64>,
@@ -42,9 +43,10 @@ private fun copyField(t: &Table, k: U64): Bytes {
   t.bytes.sub(at, t.fieldEnds[k] - at).toBuf()
 }
 
-// The number of records, not counting the header.
+/// The number of records, not counting the header.
 fun Table.rowCount(&this): U64 = this.recordEnds.len - this.headerRows
 
+/// The number of fields of a row.
 fun Table.columnCount(&this, row: U64): Result<U64, CsvError> {
   if (row >= this.rowCount()) {
     return Err(CsvError(ErrorKind.RowOutOfRange, 0u64, row, 0u64))
@@ -53,13 +55,13 @@ fun Table.columnCount(&this, row: U64): Result<U64, CsvError> {
   Ok(this.recordEnds[r] - firstField(this, r))
 }
 
-// A copy of the field.
+/// A copy of the field.
 fun Table.get(&this, row: U64, col: U64): Result<Bytes, CsvError> {
   val k = locate(this, row, col)?
   Ok(copyField(this, k))
 }
 
-// Whether the field holds exactly the bytes `b`; copies nothing.
+/// Whether the field holds exactly the bytes `b`; copies nothing.
 fun Table.fieldEquals(&this, row: U64, col: U64, b: &Bytes): Result<Bool, CsvError> {
   val k = locate(this, row, col)?
   val at = fieldStart(this, k)
@@ -71,7 +73,7 @@ fun Table.fieldEquals(&this, row: U64, col: U64, b: &Bytes): Result<Bool, CsvErr
   Ok(true)
 }
 
-// Appends the field to `out` and returns the number of bytes appended.
+/// Appends the field to `out` and returns the number of bytes appended.
 fun Table.appendField(&this, out: &mut Buf<U8>, row: U64, col: U64): Result<U64, CsvError> {
   val k = locate(this, row, col)?
   val at = fieldStart(this, k)
@@ -80,12 +82,14 @@ fun Table.appendField(&this, out: &mut Buf<U8>, row: U64, col: U64): Result<U64,
   Ok(n)
 }
 
+/// Whether the first record was read as a header.
 fun Table.hasHeader(&this): Bool = this.headerRows != 0u64
 
-// The number of names in the header; 0 when there is none.
+/// The number of names in the header; 0 when there is none.
 fun Table.headerCount(&this): U64 =
   if (this.headerRows == 0u64) { 0u64 } else { this.recordEnds[0u64] }
 
+/// A copy of the header name of a column.
 fun Table.header(&this, col: U64): Result<Bytes, CsvError> {
   if (this.headerRows == 0u64) {
     return Err(CsvError(ErrorKind.MissingHeader, 0u64, 0u64, 0u64))
@@ -96,7 +100,7 @@ fun Table.header(&this, col: U64): Result<Bytes, CsvError> {
   Ok(copyField(this, col))
 }
 
-// The column whose header is `name`; null when there is none, or no header.
+/// The column whose header is `name`; null when there is none, or no header.
 fun Table.findColumn(&this, name: &Bytes): U64? {
   for (k in 0u64 until this.headerCount()) {
     val at = fieldStart(this, k)
@@ -114,6 +118,7 @@ fun Table.findColumn(&this, name: &Bytes): U64? {
   null
 }
 
+/// `findColumn`, with `MissingHeader` or `MissingColumn` instead of null.
 fun Table.requireColumn(&this, name: &Bytes): Result<U64, CsvError> {
   if (this.headerRows == 0u64) {
     return Err(CsvError(ErrorKind.MissingHeader, 0u64, 0u64, 0u64))
@@ -124,6 +129,7 @@ fun Table.requireColumn(&this, name: &Bytes): Result<U64, CsvError> {
   Ok(col)
 }
 
+/// A copy of the field of a row in the column named `name`.
 fun Table.getByName(&this, row: U64, name: &Bytes): Result<Bytes, CsvError> {
   val col = this.requireColumn(name)?
   this.get(row, col)
@@ -166,7 +172,7 @@ private fun writtenSize(t: &Table, c: &WriteConfig, quoted: &mut Buf<U64>): Resu
   Ok(total)
 }
 
-// The table written with `c`, the header first if there is one.
+/// The table written with `c`, the header first if there is one.
 fun Table.serialize(&this, c: &WriteConfig): Result<Bytes, CsvError> {
   var quoted = Buf<U64>.withCapacity(this.fieldEnds.len / 64u64 + 1u64)
   val total = writtenSize(this, c, quoted)?

@@ -8,7 +8,7 @@ OUT=out/test
 rm -rf "$OUT"
 mkdir -p "$OUT"
 SRCS=$(ls src/*.clvr | grep -v '_test\.clvr$')
-ALL=$(ls src/*.clvr tests/*/main.clvr examples/*/main.clvr benchmarks/bench/main.clvr)
+ALL=$(ls src/*.clvr tests/machine_test.clvr tests/*/main.clvr examples/*/main.clvr benchmarks/bench/main.clvr)
 failed=0
 
 fail() { echo "FAIL: $*"; failed=1; }
@@ -93,7 +93,7 @@ vacuity() {
 }
 job vacuity-laws vacuity src/laws.clvr 100 "$OUT/vacuity-laws.txt"
 job vacuity-spec vacuity src/spec.clvr 50 "$OUT/vacuity-spec.txt"
-job test-internal clever test src/machine_test.clvr
+job test-internal clever test tests/machine_test.clvr
 job test-laws clever test src/spec.clvr --n 100 --seed 1
 job test-field-laws clever test src/laws.clvr --n 100 --seed 1
 job gate clever gate src/spec.clvr --allow prove -o "$OUT/receipt.json"
