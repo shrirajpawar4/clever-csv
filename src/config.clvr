@@ -1,7 +1,6 @@
 package csv
 
 // How to read CSV. Start from `parseConfig()` and change fields with `copy`.
-@derive(Eq)
 data ParseConfig(
   val delimiter: U8,
   val lenient: Bool,
@@ -30,15 +29,12 @@ fun parseConfig(): ParseConfig = ParseConfig(
   0xFFFF_FFFF_FFFF_FFFFu64
 )
 
-@derive(Eq)
 enum LineEnding { Lf, CrLf }
 
 // What the writer does with a field that starts with `=`, `+`, `-`, `@`, TAB or CR, which a
 // spreadsheet may read as a formula.
-@derive(Eq)
 enum FormulaPolicy { Keep, Reject, Prefix }
 
-@derive(Eq)
 data WriteConfig(
   val delimiter: U8,
   val lineEnding: LineEnding,

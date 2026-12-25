@@ -197,7 +197,7 @@ internal fun sameError(a: &CsvError, b: &CsvError): Bool =
 internal fun sameResult(a: &Result<Table, CsvError>, b: &Result<Table, CsvError>): Bool =
   when (a) {
     is Ok -> when (b) {
-      is Ok -> a.value == b.value
+      is Ok -> sameTable(a.value, b.value)
       is Err -> false
     }
     is Err -> when (b) {

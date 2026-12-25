@@ -2,7 +2,6 @@ package csv
 
 // A parsed file: the decoded contents of all fields, one after the other, and where each
 // field and each record ends.
-@derive(Eq)
 data Table(
   private val bytes: Buf<U8>,
   private val fieldEnds: Buf<U64>,
@@ -12,6 +11,11 @@ data Table(
 
 internal fun tableOf(out: Fields, recordEnds: Buf<U64>, headerRows: U64): Table =
   Table(out.bytes.share(), out.ends.share(), recordEnds, headerRows)
+
+// Whether two tables hold the same fields, records and header (for the laws).
+internal fun sameTable(a: &Table, b: &Table): Bool =
+  a.bytes == b.bytes && a.fieldEnds == b.fieldEnds && a.recordEnds == b.recordEnds &&
+  a.headerRows == b.headerRows
 
 // The first field (an index into `fieldEnds`) of record `r`, the header being record 0.
 private fun firstField(t: &Table, r: U64): U64 =
