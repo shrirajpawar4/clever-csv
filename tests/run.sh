@@ -70,7 +70,13 @@ for law in quoted_roundtrip plain_roundtrip; do
   grep -qE "^proven +$law .*axioms: propext, Classical.choice, Quot.sound\]" "$OUT/prove-laws.log" \
     || fail "$law is not proven with the standard axioms only"
 done
-awk '/^unproven/ { print $2 }' "$OUT"/prove-*.log | sort -u > "$OUT/unproven.txt"
+# A generated law of Eq may be proven by one file's run (the one that declares the type, where
+# Lean proves it) and unproven in the run of a file that only uses the type, which names it
+# `csv::Type`. Such a law is proven.
+sed -nE 's/^proven( \(clever kernel\))? +([^ ]+).*/\2/p' "$OUT"/prove-*.log | sed 's/csv:://' |
+  sort -u > "$OUT/proven.txt"
+awk '/^unproven/ { print $2 }' "$OUT"/prove-*.log | sed 's/csv:://' | sort -u |
+  comm -23 - "$OUT/proven.txt" > "$OUT/unproven.txt"
 grep -v '^#' tests/tested_laws.txt | sort > "$OUT/tested.txt"
 diff -u "$OUT/tested.txt" "$OUT/unproven.txt" \
   || fail "tests/tested_laws.txt (-) and the unproven laws (+) differ"

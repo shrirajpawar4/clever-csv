@@ -8,10 +8,5 @@ record_size_matches
 write_matches_append
 validate_agrees
 reader_agrees
-Eq.symmetric<csv::ErrorKind>
-Eq.transitive<csv::ErrorKind>
-Eq.reflexive<csv::CsvError>
-Eq.symmetric<csv::CsvError>
-Eq.transitive<csv::CsvError>
 Eq.symmetric<Str>
 Eq.transitive<Str>
