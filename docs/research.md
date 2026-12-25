@@ -23,6 +23,13 @@ No CSV package was found in the registry (searches for `csv` and `delimiter`), i
 `clevertools/cores/data.clvr` by gauthamzz, a CSV core internal to an application and not a
 package. Private or unlisted work cannot be ruled out.
 
+Two official pages say the same about what is missing (read 2026-12-25):
+
+- The standard library tour lists what the library does not have: "No regular expressions,
+  compression, HTTP, CSV or TOML." (<https://cleverlang.org/blog/standard-library>)
+- The registry's `cleversum`, a CSV column summer, says that it has "no AWK expression
+  evaluator or quoted CSV parser". (<https://pkg.cleverlang.org/pkg/cleversum>)
+
 ## Toolchain
 
 - 0.4.2 was the newest release with binaries (0.4.3 had a tag and no assets). The project

@@ -156,6 +156,21 @@ using the standard library and prelude of the local toolchain (the registry has 
 standard library). This shows that the compiler accepts the sources. It proves no law, and
 only the registry itself can confirm an upload.
 
+## What `clever trust` tells a consumer
+
+`clever trust src/parse.clvr` reports, for the code a build of that file contains, what the
+compiler established and what it did not. The numbers of the run on 2026-12-25 (CleverLang
+0.4.2, macOS arm64, built through C):
+
+| Line | Value | Meaning |
+|---|---|---|
+| proven, removed checks | 1260 | run-time checks (bounds, overflow, measure and others) removed because the compiler showed they cannot fail |
+| checked, trap sites | 1380 | checks that remain and end the process if they fail |
+| assumed, laws | 1 not proven (not checked) | a law that the report did not establish |
+
+A remaining trap site is not a known failure: it is a check the compiler did not remove. The
+report also names what is trusted (the C compiler, the runtime, the C library, the CPU).
+
 ## 4. Assumed (trusted base)
 
 - The Lean 4.34.0 kernel.
