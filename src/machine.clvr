@@ -2,18 +2,18 @@ package csv
 
 // The parser's transition function. `parse`, `validate` and the laws all use this one definition.
 
-const QUOTE: U8 = 34u8
-const CR: U8 = 13u8
-const LF: U8 = 10u8
+internal const QUOTE: U8 = 34u8
+internal const CR: U8 = 13u8
+internal const LF: U8 = 10u8
 
-const S_START: U8 = 0u8 // at the first byte of a field
-const S_PLAIN: U8 = 1u8 // inside an unquoted field
-const S_QUOTED: U8 = 2u8 // inside a quoted field
-const S_AFTER: U8 = 3u8 // just after a quote inside a quoted field
-const S_FIELD: U8 = 4u8 // the byte was a delimiter: the field ends
-const S_RECORD: U8 = 5u8 // the byte was CR or LF: the record ends
-const S_BAD_QUOTE: U8 = 6u8 // error: a quote inside an unquoted field
-const S_BAD_AFTER: U8 = 7u8 // error: a byte after a closing quote
+internal const S_START: U8 = 0u8 // at the first byte of a field
+internal const S_PLAIN: U8 = 1u8 // inside an unquoted field
+internal const S_QUOTED: U8 = 2u8 // inside a quoted field
+internal const S_AFTER: U8 = 3u8 // just after a quote inside a quoted field
+internal const S_FIELD: U8 = 4u8 // the byte was a delimiter: the field ends
+internal const S_RECORD: U8 = 5u8 // the byte was CR or LF: the record ends
+internal const S_BAD_QUOTE: U8 = 6u8 // error: a quote inside an unquoted field
+internal const S_BAD_AFTER: U8 = 7u8 // error: a byte after a closing quote
 
 internal fun okDelim(d: U8): Bool = d != 34u8 && d != 10u8 && d != 13u8 && d < 128u8
 
