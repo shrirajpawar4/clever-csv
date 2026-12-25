@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libblocksruntime-dev
+
+      - name: Install clever and Lean
+        run: .github/install-tools.sh toolchain
+
+      - name: Install clever-pkg
+        run: .github/install-tools.sh pkg
+
+      - name: Check, prove, test, pack
+        run: tests/run.sh
+
+      - name: README examples
+        run: tests/readme.sh
+
+      - name: Differential tests
+        run: python3 tests/differential.py --seed 1
+
+      - name: Fuzz
+        run: python3 tests/fuzz.py --seed 1

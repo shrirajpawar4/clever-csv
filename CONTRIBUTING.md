@@ -1,0 +1,63 @@
+# Contributing
+
+## Setup
+
+- CleverLang 0.4.2 (`clever-toolchain`) and `clever-pkg`.
+- Lean, the version in `lean-toolchain`, installed with elan.
+- A C compiler if LLVM's `opt` is not installed.
+- Python 3 for the differential and fuzz tests.
+
+## Checks
+
+```sh
+tests/run.sh                          # check, format, proofs, tests, examples, dry-run pack
+tests/readme.sh                       # every clever block of README.md
+python3 tests/differential.py --seed 1
+python3 tests/fuzz.py --seed 1
+```
+
+All must pass before a change is merged. CI runs these four.
+
+Optional: `differential.py --rust` (first `cargo build --release --locked` in
+`tests/diff_rust`), `differential.py --papaparse` (first `npm ci` in `tests/diff_papaparse`)
+and `fuzz.py --asan`.
+
+## Rules
+
+- No `unsafe`, no `extern`, no capabilities, no dependencies in `src/`.
+- Every state change of the parser goes through `step` and `emits`. Do not add a second
+  state machine outside `spec.clvr`.
+- A law that does not prove is listed in `tests/tested_laws.txt` and described as tested.
+  `tests/run.sh` fails when that list and the prover's output differ. Do not weaken a law or
+  delete a failing test to get the checks to pass.
+- A change of behavior updates the table in the README, a test, and `CHANGELOG.md`.
+- A bug fix comes with a test that fails without it.
+- Format with `clever fmt`.
+
+## Changing the transition function
+
+The two Lean proofs in `src/laws.clvr` restate `step`, `emits`, `ends` and `okDelim` as
+`have` equations closed by `rfl`. After changing any of these (or `special`), update the
+equations to match. `clever lean src/laws.clvr -o Model.lean` shows the Lean model they are
+checked against.
+
+A Clever kernel proof that has not finished in well under a minute is unlikely to finish;
+reformulate it.
+
+## Releasing
+
+Versions in the registry are immutable.
+
+1. Set the version in `clever-pkg.toml` and date the entry in `CHANGELOG.md`.
+2. Run the checks above and `clever-pkg publish --dry-run`.
+3. Run the `publish` workflow. It needs a GitHub environment named `registry` with a
+   required reviewer, and the workflow trusted by the registry:
+
+   ```sh
+   clever-pkg login
+   clever-pkg trust add @shrirajpawar4/csv --repo shrirajpawar4/clever-csv --workflow publish.yml
+   ```
+
+   The registry documentation does not say whether trust can be set up before a package's
+   first version exists. If it cannot, publish the first version from a logged-in machine
+   with `clever-pkg publish`.

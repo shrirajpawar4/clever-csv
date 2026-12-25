@@ -1,0 +1,126 @@
+# Verification status
+
+Statements here are of four kinds: enforced by the compiler, proven, tested, or assumed.
+The law statuses are those of `clever prove` 0.4.2 with Lean 4.34.0, from a passing run of
+`tests/run.sh` on macOS arm64. To reproduce them run `tests/run.sh`, or `clever prove` on
+one file of `src/`.
+
+## 1. Enforced by the compiler
+
+- Memory safety of safe CleverLang: borrows are second class, and indexing is bounds
+  checked.
+- Integer `+`, `-`, `*` overflow traps instead of wrapping.
+- `while` loops carry a `decreases` measure; a measure that does not decrease traps.
+- `when` over `Result` and enums is exhaustive.
+- A consumer that declares `caps = []` for this package gets a build error if it uses a
+  capability.
+
+A trap is a safe failure, not the absence of failure: it is not proven that no input traps.
+
+The sources contain no `unsafe` and no `extern`; `tests/run.sh` checks this, and
+`clever gate` reports 0 `unsafe`, 0 `sorry` and 0 `axiom`.
+
+## 2. Proven
+
+A proven law holds for every input of its types.
+
+### Lean, `proof by lean:` (axioms: propext, Classical.choice, Quot.sound)
+
+| Law | Statement |
+|---|---|
+| `quoted_roundtrip` | For every field `f`, rest of input `r`, valid delimiter, either mode, and byte `t` that ends a field: reading `"` + `f` with quotes doubled + `"` + `t` + `r` from the start state gives exactly `f` and leaves exactly `r` |
+| `plain_roundtrip` | The same for `f` + `t` + `r` when `f` holds no delimiter, quote, CR or LF |
+
+Both are about the transition function (`step`, `emits`) applied by the list functions
+`dec` and `rest` to a list of bytes. `esc` is a list model of the writer's quoting. The laws
+do not speak about `scanRecord`, about `emitField`, or about the joining of CR and LF.
+
+### Clever kernel
+
+| Law | Statement |
+|---|---|
+| `step_valid` | from a valid state, `step` gives a valid state |
+| `strict_never_lenient` | strict mode refuses a quote in an unquoted field, and an ordinary byte after a closing quote |
+| `quoting_covers_structure` | a byte the writer does not quote for is read as contents, at the start of a field and inside it |
+| `quoted_stays` | inside quotes, the next state is inside quotes or after a quote |
+| `no_silent_drop` | from the four reading states, a byte other than a quote that does not end the field or raise an error belongs to the contents |
+| `quote_never_delimits` | with a valid delimiter a quote never ends a field, and the delimiter is ASCII |
+| `addSize_overflow` | `addSize` answers null exactly when the sum wraps |
+| `addSize_value` | otherwise it answers the sum |
+| `bodySize` (`ensures`, loop invariant) | the writer's size loop equals the recursive definition in which a quote costs 2 and any other byte 1 |
+| `scanStates` (`ensures`, loop invariant) | a loop of `step` over a byte buffer equals its recursive definition |
+
+`scanStates` is a separate loop in `spec.clvr`. It shows that such a loop can be verified;
+it proves nothing about `scanRecord`, the loop the parser runs.
+
+`bodySize` does not prove that the writer emits that many bytes; that is tested.
+
+### Generated laws
+
+`@derive(Eq)` states laws of equality, which `clever prove` also reports:
+
+| Laws | Status |
+|---|---|
+| `Eq.lawful`, `Eq.reflexive`, `Eq.symmetric`, `Eq.transitive` for `ErrorKind` and `CsvError` | proven by Lean in the run of `error.clvr` (axioms: propext, and for all but two of them Quot.sound) |
+| `Eq.reflexive<Str>` | Clever kernel |
+| `Eq.symmetric<Str>`, `Eq.transitive<Str>` | tested only (`Str` is the list type of the laws) |
+
+A run of `clever prove` on another file that uses `ErrorKind` or `CsvError` reports some of
+these again as unproven; the proof from `error.clvr` is the one that counts.
+
+## 3. Tested
+
+Not proven. Each law here is run by `clever test` on generated inputs, and listed in
+`tests/tested_laws.txt`.
+
+| Law | Statement |
+|---|---|
+| `parse_is_spec` | the optimized parser gives the same table or error as the byte-at-a-time `parseSpec`, on random bytes (any delimiter, strict or lenient, any width) |
+| `parse_is_spec_csv` | the same on inputs built from CSV's own characters, comma delimiter |
+| `utf8_offset_agrees` | the UTF-8 error offset is the length exactly when the prelude says the bytes are UTF-8 |
+| `rows_roundtrip` | rows written by `serializeWith` parse back to the same rows and are written again as the same bytes |
+| `record_size_matches` | `recordSize` equals what `appendRecord` appends |
+| `write_matches_append` | `writeRecord` puts what `appendRecord` appends, or reports the size and leaves the buffer |
+| `validate_agrees` | `validate` gives the record count or error of `parseWith` |
+| `reader_agrees` | `Reader` delivers the records and error of `parseWith` |
+| `Eq.symmetric<Str>`, `Eq.transitive<Str>` | equality of the list type |
+
+Also tested: the unit tests in `tests/unit` and `src/machine_test.clvr`, the programs in
+`examples/`, the README examples (`tests/readme.sh`), differential comparison
+(`tests/differential.py`) and fuzzing (`tests/fuzz.py`).
+
+`clever laws --vacuity` is run on `laws.clvr` and `spec.clvr`, so that a law of this package
+whose guard never holds on the samples fails the checks.
+
+## Not proven
+
+- That `scanRecord` and `advance` refine the list model, or `parseSpec`.
+- That the byte-buffer writer refines `esc`.
+- The round trip of records and tables. The field laws compose informally; nothing checks
+  that composition.
+- Limits, width checks, header handling, blank lines, BOM and UTF-8 checks.
+- Error offsets, rows and columns.
+- Absence of traps, including heap exhaustion.
+- Anything about performance.
+
+## `clever gate`
+
+`tests/run.sh` runs `clever gate src/spec.clvr --allow prove`. The verdict is
+`pass-relaxed`: the `prove` check fails because of the tested laws and is allowed to. The
+`axioms`, `unsafe`, `sorry` and `axiom` checks pass. The checks about `@noabort`, C exports
+and WebAssembly do not apply.
+
+## 4. Assumed (trusted base)
+
+- The Lean 4.34.0 kernel.
+- The Clever kernel. Its soundness is proven in Lean upstream; running it trusts the
+  compiled binary.
+- The translation from Clever to what the provers check. Upstream states that part of this
+  translation is tested, not proven.
+- The compiler front end, the C backend, the C compiler and the runtime. Proofs are about
+  the source program, not the machine code.
+- The prelude (`Buf`, `Map`, `strIsUtf8`), the operating system and the hardware.
+
+See the compiler's
+[SECURITY.md](https://github.com/cleverlang/cleverlang/blob/main/SECURITY.md) for its own
+account of the trusted base.
