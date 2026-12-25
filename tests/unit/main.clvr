@@ -904,6 +904,41 @@ fun sameBytes(
   t.check(out, b"Table.serialize equals serializeWith", a is Ok && b is Ok && a.value == b.value)
 }
 
+// A field of `n` bytes `a` with `x` at `first` and at `second`, written alone in a record: the
+// writer searches fields of 64 bytes or more in blocks.
+fun longField(t: &mut Tally, out: &mut Out, n: U64, x: U8, first: U64, second: U64) {
+  var f = Buf<U8>()
+  for (i in 0u64 until n) { f.push(if (i == first || i == second) { x } else { 97u8 }) }
+  val quoted = first < n && (x == 34u8 || x == 44u8 || x == 13u8 || x == 10u8)
+  var want = Buf<U8>()
+  if (quoted) { want.push(34u8) }
+  for (i in 0u64 until n) {
+    want.push(f[i])
+    if (f[i] == 34u8) { want.push(34u8) }
+  }
+  if (quoted) { want.push(34u8) }
+  want.append(b"\r\n")
+  var rec = Buf<Bytes>()
+  rec.push(f.share())
+  t.writes(out, rec, writeConfig(), want)
+}
+
+fun longFields(t: &mut Tally, out: &mut Out) {
+  val lengths = b"\x3F\x40\x41\x80\x81\xC8"
+  val specials = b",\"\r\n"
+  for (k in 0u64 until lengths.len) {
+    val n = lengths[k].toU64()
+    longField(t, out, n, 97u8, n, n)
+    for (i in 0u64 until specials.len) {
+      val x = specials[i]
+      longField(t, out, n, x, 0u64, 0u64)
+      longField(t, out, n, x, n / 2u64, n / 2u64)
+      longField(t, out, n, x, n - 1u64, n - 1u64)
+      longField(t, out, n, x, 0u64, n - 1u64)
+    }
+  }
+}
+
 fun messages(t: &mut Tally, out: &mut Out) {
   var kinds = Buf<ErrorKind>()
   kinds.push(ErrorKind.InvalidDelimiter)
@@ -946,6 +981,7 @@ fun main(io: Io): U8 {
   positions(t, out)
   sameAsRows(t, out, 1u64)
   sameAsRows(t, out, 5u64)
+  longFields(t, out)
   messages(t, out)
   var line = Buf<U8>()
   strFmtU64(line, t.passed)

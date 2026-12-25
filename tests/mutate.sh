@@ -18,7 +18,8 @@ CAP=300 # seconds per function
 JOBS=4
 
 FUNCTIONS=(step emits scanRecord advance checkHeader utf8ErrorOffset needsQuotes fieldSize
-  emitField addSize checkWidth)
+  emitField addSize checkWidth stops plainStop findStop findStopBlocks findQuote hasSpecial
+  emitAs emitUpToQuotes)
 if (($#)); then FUNCTIONS=("$@"); fi
 
 rm -rf "$OUT"

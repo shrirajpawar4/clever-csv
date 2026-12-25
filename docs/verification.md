@@ -117,32 +117,44 @@ one to a copy of the package, and the unit tests of `tests/unit` and
 
 | Function | Mutants | Do not compile | Killed by a law | No law, killed by a test | Equivalent |
 |---|---|---|---|---|---|
-| `step` | 137 | 0 | 133 | 4 | 0 |
+| `step` | 137 | 0 | 135 | 2 | 0 |
 | `emits` | 28 | 0 | 27 | 1 | 0 |
-| `scanRecord` | 154 | 6 | 106 | 33 | 9 |
-| `advance` | 86 | 12 | 44 | 25 | 5 |
+| `scanRecord` | 150 | 9 | 99 | 35 | 7 |
+| `advance` | 86 | 12 | 43 | 26 | 5 |
 | `checkHeader` | 13 | 4 | 1 | 7 | 1 |
-| `utf8ErrorOffset` | 112 | 0 | 23 | 88 | 1 |
-| `needsQuotes` | 30 | 1 | 9 | 20 | 0 |
+| `utf8ErrorOffset` | 112 | 0 | 27 | 84 | 1 |
+| `needsQuotes` | 25 | 2 | 5 | 18 | 0 |
+| `hasSpecial` | 14 | 2 | 4 | 4 | 4 |
 | `fieldSize` | 34 | 6 | 12 | 8 | 8 |
-| `emitField` | 29 | 3 | 23 | 3 | 0 |
+| `emitField` | 5 | 5 | 0 | 0 | 0 |
+| `emitAs` | 33 | 2 | 22 | 5 | 4 |
+| `emitUpToQuotes` | 17 | 2 | 2 | 13 | 0 |
 | `addSize` | 8 | 1 | 6 | 1 | 0 |
 | `checkWidth` | 11 | 1 | 2 | 7 | 1 |
+| `stops` | 17 | 0 | 17 | 0 | 0 |
+| `plainStop` | 7 | 0 | 4 | 3 | 0 |
+| `findStop` | 22 | 2 | 15 | 0 | 5 |
+| `findStopBlocks` | 50 | 0 | 31 | 1 | 18 |
+| `findQuote` | 58 | 0 | 44 | 0 | 14 |
 
-The laws alone leave much of `utf8ErrorOffset`, `advance`, `checkHeader`, `needsQuotes` and
-`checkWidth` unpinned: random inputs seldom reach a duplicate name, a limit or a particular
-lead byte, and nothing states error positions. Those rest on unit tests.
+The laws alone leave much of `utf8ErrorOffset`, `advance`, `checkHeader`, `needsQuotes`,
+`checkWidth` and `emitUpToQuotes` unpinned: random inputs are short and seldom reach a
+duplicate name, a limit, a particular lead byte or a long field, and nothing states error
+positions. Those rest on unit tests. `bodySize` is not in the table: its postcondition is
+proven.
 
-"Equivalent" means judged, by reading, to change no result on any input that fits in memory:
-the fast path for runs of ordinary bytes (with or without it the result is the same),
-comparisons that run only when the two sides differ, arguments of a commutative sum, values
-that are always 0 where they are used, and the `SizeOverflow` errors, which need a field of
-about 2^63 bytes. It is a judgement, not a proof.
+"Equivalent" means judged, by reading, to change no result for any caller on any input that
+fits in memory: the choice between the fast and the plain path (of the run searches, and of
+the writer for long and short fields), comparisons that run only when the two sides differ,
+arguments of a symmetric or commutative function, values that are always 0 where they are
+used, and the `SizeOverflow` errors, which need a field of about 2^63 bytes. It is a
+judgement, not a proof.
 
-Mutation testing showed six things that neither a law nor a test pinned down, now tested: the
+Mutation testing showed things that neither a law nor a test pinned down, now tested: the
 sum in `addSize` when it is exactly the largest `U64`, the row of `InconsistentWidth` while
 parsing and of `FormulaRejected` while writing, the offset of `TooManyColumns` after a BOM,
-quoting when `'` is the delimiter, and that a scan that does not keep stores nothing.
+quoting when `'` is the delimiter, that a scan that does not keep stores nothing, and the
+bytes written for fields of 64 bytes or more.
 
 ## `clever gate`
 
