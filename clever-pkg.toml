@@ -1,0 +1,7 @@
+[registry]
+name = "@shrirajpawar4/csv"
+version = "0.1.0"
+description = "CSV parsing and serialization in pure CleverLang: configurable delimiters, strict and lenient modes, byte-offset errors, limits; no dependencies, no unsafe, no capabilities"
+license = "MIT"
+repository = "https://github.com/shrirajpawar4/clever-csv"
+keywords = ["csv", "tsv", "parser", "serialization", "rfc4180"]
