@@ -109,7 +109,11 @@ internal fun emitUpToQuotes(out: &mut Buf<U8>, f: &Bytes): U64 {
 
 // Writes one field that `fieldSize` has accepted.
 internal fun emitField(out: &mut Buf<U8>, f: &Bytes, only: Bool, c: &WriteConfig) {
-  val quoted = needsQuotes(f, only, c)
+  emitAs(out, f, needsQuotes(f, only, c), c)
+}
+
+// `emitField` when it is already known whether `f` is written between quotes.
+internal fun emitAs(out: &mut Buf<U8>, f: &Bytes, quoted: Bool, c: &WriteConfig) {
   if (quoted) { out.push(QUOTE) }
   if (prefixed(f, c)) { out.push(39u8) }
   if (quoted) {

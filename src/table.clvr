@@ -129,12 +129,14 @@ fun Table.getByName(&this, row: U64, name: &Bytes): Result<Bytes, CsvError> {
   this.get(row, col)
 }
 
-// The size of the whole table written with `c`; every check is made here.
-private fun writtenSize(t: &Table, c: &WriteConfig): Result<U64, CsvError> {
+// The size of the whole table written with `c`; every check is made here. It also notes in
+// `quoted`, one bit per field, which fields are written between quotes.
+private fun writtenSize(t: &Table, c: &WriteConfig, quoted: &mut Buf<U64>): Result<U64, CsvError> {
   checkWriter(c)?
   var total = 0u64
   var k = 0u64
   var width = 0u64
+  var word = 0u64
   for (r in 0u64 until t.recordEnds.len) {
     val end = t.recordEnds[r]
     val count = end - k
@@ -144,30 +146,41 @@ private fun writtenSize(t: &Table, c: &WriteConfig): Result<U64, CsvError> {
     var col = 0u64
     while (k < end) decreases (end -% k) {
       val at = fieldStart(t, k)
-      val f = fieldSize(t.bytes.sub(at, t.fieldEnds[k] - at), count == 1u64, c, r, col)?
+      val len = t.fieldEnds[k] - at
+      val f = fieldSize(t.bytes.sub(at, len), count == 1u64, c, r, col)?
+      // Only quotes make a field more than its bytes and the formula prefix.
+      if (f > len + (if (prefixed(t.bytes.sub(at, len), c)) { 1u64 } else { 0u64 })) {
+        word = word | (1u64 << (k & 63u64))
+      }
+      if ((k & 63u64) == 63u64) {
+        quoted.push(word)
+        word = 0u64
+      }
       size = addSize(size, f) ?: return Err(CsvError(ErrorKind.SizeOverflow, 0u64, r, 0u64))
       col = col + 1u64
       k = k + 1u64
     }
     total = addSize(total, size) ?: return Err(CsvError(ErrorKind.SizeOverflow, 0u64, r, 0u64))
   }
+  quoted.push(word)
   Ok(total)
 }
 
 // The table written with `c`, the header first if there is one.
 fun Table.serialize(&this, c: &WriteConfig): Result<Bytes, CsvError> {
-  val total = writtenSize(this, c)?
+  var quoted = Buf<U64>.withCapacity(this.fieldEnds.len / 64u64 + 1u64)
+  val total = writtenSize(this, c, quoted)?
   var out = Buf<U8>.withCapacity(total)
   var k = 0u64
   for (r in 0u64 until this.recordEnds.len) {
     val end = this.recordEnds[r]
-    val only = end - k == 1u64
     var first = true
     while (k < end) decreases (end -% k) {
       if (!first) { out.push(c.delimiter) }
       first = false
       val at = fieldStart(this, k)
-      emitField(out, this.bytes.sub(at, this.fieldEnds[k] - at), only, c)
+      val isQuoted = (quoted[k / 64u64] >> (k & 63u64)) & 1u64 != 0u64
+      emitAs(out, this.bytes.sub(at, this.fieldEnds[k] - at), isQuoted, c)
       k = k + 1u64
     }
     emitEnding(out, c)

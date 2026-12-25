@@ -846,6 +846,64 @@ fun utf8Offsets(t: &mut Tally, out: &mut Out) {
   }
 }
 
+// `Table.serialize` must write what `serializeWith` writes for the same rows. It notes which
+// fields to quote in words of 64, so these tables have many more fields than that.
+fun sameAsRows(t: &mut Tally, out: &mut Out, width: U64) {
+  var rows = Buf<Buf<Bytes>>()
+  var k = 0u64
+  for (r in 0u64 until 60u64) {
+    var row = Buf<Bytes>()
+    for (col in 0u64 until width) {
+      val pick = k % 7u64
+      var f = Buf<U8>()
+      if (pick == 1u64) { f.append(b"a,b") }
+      if (pick == 2u64) { f.append(b"say \"x\"") }
+      if (pick == 3u64) { f.append(b"=1") }
+      if (pick == 4u64) { f.append(b"plain") }
+      if (pick == 5u64) { f.append(b"=a,b") }
+      // longer than the 64 bytes from which the writer searches in blocks
+      if (pick == 6u64) {
+        for (i in 0u64 until 30u64) { f.append(b"ab ") }
+        if (r % 2u64 == 0u64) { f.append(b"\"q\" ,\n\"") }
+      }
+      row.push(f.share())
+      k = k + 1u64
+    }
+    rows.push(row.share())
+  }
+  val text = serialize(rows)
+  t.check(out, b"rows written", text is Ok)
+  if (text is Ok) {
+    val table = parse(text.value)
+    t.check(out, b"rows parsed", table is Ok)
+    if (table is Ok) {
+      val w = writeConfig()
+      sameBytes(t, out, rows, table.value, w)
+      sameBytes(t, out, rows, table.value, w.copy(quoteAll = true))
+      sameBytes(t, out, rows, table.value, w.copy(formulas = FormulaPolicy.Prefix))
+      sameBytes(
+        t,
+        out,
+        rows,
+        table.value,
+        w.copy(delimiter = 39u8, formulas = FormulaPolicy.Prefix)
+      )
+    }
+  }
+}
+
+fun sameBytes(
+  t: &mut Tally,
+  out: &mut Out,
+  rows: &Buf<Buf<Bytes>>,
+  table: &Table,
+  c: &WriteConfig
+) {
+  val a = serializeWith(rows, c)
+  val b = table.serialize(c)
+  t.check(out, b"Table.serialize equals serializeWith", a is Ok && b is Ok && a.value == b.value)
+}
+
 fun messages(t: &mut Tally, out: &mut Out) {
   var kinds = Buf<ErrorKind>()
   kinds.push(ErrorKind.InvalidDelimiter)
@@ -886,6 +944,8 @@ fun main(io: Io): U8 {
   large(t, out)
   utf8Offsets(t, out)
   positions(t, out)
+  sameAsRows(t, out, 1u64)
+  sameAsRows(t, out, 5u64)
   messages(t, out)
   var line = Buf<U8>()
   strFmtU64(line, t.passed)
