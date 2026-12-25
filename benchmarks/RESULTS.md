@@ -17,7 +17,7 @@ one day, not guarantees.
 | load average | 2.93 before, 2.73 after (1, 5 and 15 minute values are in the raw file) |
 
 The machine was also a desktop machine in use (editor, browser and system services), so it was
-not an isolated benchmark host. It was made after the other work on this project had been paused
+not an isolated benchmark host. The run was made after the other work on this project had been paused
 (no builds, tests or fuzzers of it). Earlier runs overlapped with compiler builds and mutation tests and were
 discarded.
 
