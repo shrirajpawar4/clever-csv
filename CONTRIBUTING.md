@@ -10,14 +10,19 @@
 ## Checks
 
 ```sh
-tests/run.sh                          # check, format, proofs, tests, examples, dry-run pack
+tests/run.sh                          # check, format, proofs, tests, examples, harnesses, pack
 tests/readme.sh                       # every clever block of README.md
 tests/registry.sh                     # the registry's compiler accepts src/
 python3 tests/differential.py --seed 1
 python3 tests/fuzz.py --seed 1
 ```
 
-All must pass before a change is merged. CI runs these five, `registry.sh` with `--offline`.
+All must pass before a change is merged. `run.sh` includes `differential.py --cases 30000
+--seed 1` and 500 rounds of `fuzz.py --seed 1`. CI runs `run.sh`, `readme.sh`, `fuzz.py` and,
+with `--offline`, `registry.sh`.
+
+`tests/mutate.sh` (mutation testing of the laws, about two minutes) is run after a change of
+the parser or writer; record new survivors in `docs/verification.md`.
 
 The registry compiles uploads with `cleverc`, a different compiler from `clever`, and
 `clever-pkg publish --dry-run` does not use it. `tests/registry.sh` builds `cleverc` at the
@@ -68,3 +73,8 @@ Versions in the registry are immutable.
    The registry documentation does not say whether trust can be set up before a package's
    first version exists. If it cannot, publish the first version from a logged-in machine
    with `clever-pkg publish`.
+4. In an empty project, run `clever-pkg add @shrirajpawar4/csv` and build a program that
+   imports it.
+5. Open one pull request to `awesome-cleverlang`: an entry under "Parsing & Compression", in
+   alphabetical order, with the capabilities, `unsafe` count and law count that the registry
+   computed for the published version.

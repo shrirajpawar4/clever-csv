@@ -39,9 +39,7 @@ jobs:
       - name: README examples
         run: tests/readme.sh
 
-      - name: Differential tests
-        run: python3 tests/differential.py --seed 1
-
+      # tests/run.sh fuzzes 500 rounds; this goes on for 60 s.
       - name: Fuzz
         run: python3 tests/fuzz.py --seed 1
 

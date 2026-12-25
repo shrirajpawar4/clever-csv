@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Everything that must hold before a commit. Needs clever and clever-pkg 0.4.2 and the Lean
-# toolchain of ./lean-toolchain.
+# Everything that must hold before a commit. Needs clever and clever-pkg 0.4.2, the Lean
+# toolchain of ./lean-toolchain and Python 3.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.clever/bin:$HOME/.elan/bin:$PATH"
@@ -8,7 +8,7 @@ OUT=out/test
 rm -rf "$OUT"
 mkdir -p "$OUT"
 SRCS=$(ls src/*.clvr | grep -v '_test\.clvr$')
-ALL=$(ls src/*.clvr tests/*/main.clvr examples/*/main.clvr)
+ALL=$(ls src/*.clvr tests/*/main.clvr examples/*/main.clvr benchmarks/bench/main.clvr)
 failed=0
 
 fail() { echo "FAIL: $*"; failed=1; }
@@ -117,6 +117,16 @@ for d in examples/*/; do
 done
 finish
 tail -1 "$OUT/unit.log" | sed 's/^/   unit: /'
+
+# One after the other: both build into tests/driver/build.
+step "differential and fuzz"
+harnesses() {
+  python3 -I tests/differential.py --cases 30000 --seed 1 &&
+    python3 -I tests/fuzz.py --seed 1 --rounds 500
+}
+job harnesses harnesses
+finish
+grep -E '^(ok:|unexplained:)' "$OUT/harnesses.log" | sed 's/^/   /'
 
 step "package dry run"
 job pack clever-pkg publish --dry-run
