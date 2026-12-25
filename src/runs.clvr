@@ -22,7 +22,14 @@ internal fun findStop(b: &Bytes, from: U64, d: U8, q: U8): U64 {
     if (stops(b[i], d, q)) { return i }
     i = i + 1u64
   }
-  if (n - i >= 64u64) {
+  findStopBlocks(b, i, d, q)
+}
+
+// `findStop` from `from` on, 64 bytes at a time. Apart so that `findStop` stays small.
+internal fun findStopBlocks(b: &Bytes, from: U64, d: U8, q: U8): U64 {
+  val n = b.len
+  var i = from
+  if (i < n && n - i >= 64u64) {
     val vd = Vec<U8, 64>.splat(d)
     val vq = Vec<U8, 64>.splat(q)
     val vl = Vec<U8, 64>.splat(10u8)

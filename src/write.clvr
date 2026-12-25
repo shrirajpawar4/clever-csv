@@ -30,6 +30,9 @@ internal fun formulaLead(c: U8): Bool =
 internal fun prefixed(f: &Bytes, c: &WriteConfig): Bool =
   c.formulas == FormulaPolicy.Prefix && isFormula(f)
 
+// From this length on a field is searched 64 bytes at a time.
+internal const LONG: U64 = 64u64
+
 // Whether `f` is written between quotes. `only`: it is the only field of its record.
 internal fun needsQuotes(f: &Bytes, only: Bool, c: &WriteConfig): Bool {
   if (c.quoteAll) { return true }
@@ -39,8 +42,15 @@ internal fun needsQuotes(f: &Bytes, only: Bool, c: &WriteConfig): Bool {
   if (hasBom(f)) { return true }
   // The formula prefix is an apostrophe, which may be the delimiter.
   if (c.delimiter == 39u8 && prefixed(f, c)) { return true }
+  hasSpecial(f, c.delimiter)
+}
+
+// Whether some byte of `f` is `special`.
+internal fun hasSpecial(f: &Bytes, d: U8): Bool {
+  // A short field is cheaper to look at here than to hand to the search.
+  if (f.len >= LONG) { return findStopBlocks(f, 0u64, d, QUOTE) < f.len }
   for (i in 0u64 until f.len) {
-    if (special(f[i], c.delimiter)) { return true }
+    if (special(f[i], d)) { return true }
   }
   false
 }
@@ -83,6 +93,20 @@ internal fun fieldSize(
   Ok(size)
 }
 
+// Appends `f` up to and including its last quote, every quote doubled; returns how many
+// bytes of `f` that was.
+internal fun emitUpToQuotes(out: &mut Buf<U8>, f: &Bytes): U64 {
+  var from = 0u64
+  var at = findQuote(f, 0u64)
+  while (at < f.len) decreases (f.len -% at) {
+    out.append(f.sub(from, at + 1u64 - from))
+    out.push(QUOTE)
+    from = at + 1u64
+    at = findQuote(f, from)
+  }
+  from
+}
+
 // Writes one field that `fieldSize` has accepted.
 internal fun emitField(out: &mut Buf<U8>, f: &Bytes, only: Bool, c: &WriteConfig) {
   val quoted = needsQuotes(f, only, c)
@@ -90,11 +114,15 @@ internal fun emitField(out: &mut Buf<U8>, f: &Bytes, only: Bool, c: &WriteConfig
   if (prefixed(f, c)) { out.push(39u8) }
   if (quoted) {
     var from = 0u64
-    for (i in 0u64 until f.len) {
-      if (f[i] == QUOTE) {
-        out.append(f.sub(from, i + 1u64 - from))
-        out.push(QUOTE)
-        from = i + 1u64
+    if (f.len >= LONG) {
+      from = emitUpToQuotes(out, f)
+    } else {
+      for (i in 0u64 until f.len) {
+        if (f[i] == QUOTE) {
+          out.append(f.sub(from, i + 1u64 - from))
+          out.push(QUOTE)
+          from = i + 1u64
+        }
       }
     }
     out.append(f.sub(from, f.len - from))
