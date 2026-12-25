@@ -1,8 +1,9 @@
 # Benchmarks
 
-One run, 2026-12-25 19:25, of `benchmarks/run.py` at commit 59d0280 (`src/` unchanged since
-1538971). Raw samples: `benchmarks/raw/results.json`. These are measurements of one machine on
-one day, not guarantees.
+One run, 2026-12-25 20:47, of `benchmarks/run.py`: the library at commit 1c93588 ("after") and, taking
+turns with it in every round, the bench program built at commit 39473f2 ("before"), the last
+commit before the speed changes. Raw samples: `benchmarks/raw/results.json`. These are
+measurements of one machine on one day, not guarantees.
 
 ## Setup
 
@@ -14,19 +15,17 @@ one day, not guarantees.
 | Rust | rustc 1.90.0, `csv` 1.4.0, `cargo build --release` (default profile, no LTO) |
 | Python | CPython 3.13.3, standard `csv` module |
 | samples | 3 processes of 5 timed repetitions per cell, 15 in all; the implementations take turns |
-| load average | 2.93 before, 2.73 after (1, 5 and 15 minute values are in the raw file) |
+| load average (1, 5, 15 min) | 1.31, 4.15, 7.68 at the start, 1.72, 3.29, 6.80 at the end |
 
-The machine was also a desktop machine in use (editor, browser and system services), so it was
-not an isolated benchmark host. The run was made after the other work on this project had been paused
-(no builds, tests or fuzzers of it). Earlier runs overlapped with compiler builds and mutation tests and were
-discarded.
+The machine is a desktop machine in use (editor, browser and system services), not an isolated
+benchmark host. No other job of this project ran during the run. The 5 and 15 minute load
+averages still include this project's tests, which had ended a few minutes before.
 
 ## What is compared
 
 The input is read into memory first; reading it is not timed. Each operation's result is dropped
 inside the timed region. Before timing, each implementation prints the number of records, fields
-and field bytes it read and the length of its own serialization; on the valid files the three
-agree.
+and field bytes it read and the length of its own serialization; on the valid files they agree.
 
 | mode | clever-csv | Rust `csv` | Python `csv` |
 |---|---|---|---|
@@ -47,50 +46,102 @@ quotes, commas and line ends inside, `unicode` is multi-byte text. `malformed_la
 unclosed quote after 10 MB; `malformed_early` has a byte after a closing quote in the second
 record.
 
-## Summary (medians)
+"tie" below means that the ranges (fastest to slowest sample) overlap, so the medians are not
+told apart.
+
+## Against Rust and Python, before and after
 
 Ratios are the other implementation's median divided by ours: above 1 clever-csv is faster,
-below 1 it is slower.
+below 1 it is slower. Each cell reads before -> after.
 
 | workload | parse vs Rust | parse vs Python | reader vs Rust | validate vs Rust | serialize vs Rust | serialize vs Python |
 |---|---|---|---|---|---|---|
-| small | 7.08 | 4.89 | 5.14 | 11.01 | 0.46 | 4.65 |
-| large | 1.36 | 6.42 | 1.40 | 0.92 | 0.47 | 3.61 |
-| wide | 0.55 | 4.29 | 1.49 | 0.78 | 0.56 | 3.76 |
-| long | 0.75 | 5.64 | 0.74 | 0.78 | 0.29 | 8.24 |
-| quoted | 1.54 | 5.51 | 1.54 | 1.54 | 0.54 | 4.34 |
-| unicode | 1.09 | 4.89 | 1.19 | 0.88 | 0.50 | 2.69 |
-| malformed_late | 1.33 | 5.12 | - | - | - | - |
+| small | 6.97 -> 7.83 | 4.81 -> 5.39 | 5.13 -> 5.48 | 10.77 -> 12.38 | 0.44 -> 0.54 | 4.59 -> 5.62 |
+| large | 1.33 -> 1.37 | 6.37 -> 6.53 | 1.41 -> 1.41 | 0.94 tie -> 1.02 tie | 0.47 -> 0.53 | 3.59 -> 4.03 |
+| wide | 0.57 -> 0.56 | 4.40 -> 4.36 | 1.49 -> 1.48 | 0.77 -> 0.79 | 0.55 -> 0.61 | 3.77 -> 4.16 |
+| long | 0.77 -> 5.28 | 5.78 -> 39.63 | 0.75 -> 5.14 | 0.77 -> 10.26 | 0.29 -> 4.72 | 8.20 -> 133.76 |
+| quoted | 1.56 -> 1.53 | 5.57 -> 5.49 | 1.55 -> 1.52 | 1.53 -> 1.90 | 0.53 -> 0.64 | 4.33 -> 5.18 |
+| unicode | 1.08 tie -> 1.07 tie | 4.93 -> 4.91 | 1.20 -> 1.19 | 0.89 -> 1.04 tie | 0.49 -> 0.59 | 2.66 -> 3.20 |
+| malformed_late | 1.33 tie -> 1.34 | 5.04 -> 5.09 | - | - | - | - |
 
-Losses:
+Where clever-csv is still slower after the changes:
 
-- Serialization is slower than Rust `csv` on every workload, by 1.8x to 3.4x.
-- Parsing to a table is slower than Rust on `wide` (27.2 ms against 14.9 ms) and on `long`
-  (11.3 ms against 8.4 ms).
-- `validate` is slower than the Rust loop on `large`, `wide`, `long` and `unicode`.
-- The reader is slower than Rust on `long`.
+- Serialization is slower than Rust `csv` on `small`, `large`, `wide`, `quoted` and `unicode`, by
+  about 1.6x to 1.9x. `long` is the exception.
+- Parsing `wide` (10,000 short fields a row) into a table is 1.8x slower than Rust, `validate` on
+  `wide` 1.3x slower. The changes did nothing for either.
 
 Caveats on the wins:
 
 - `small`: the Rust time is dominated by setting up a new reader for every 1 KB file (the same
-  holds for its `validate`), so the 7x and 11x say little about scanning speed.
-- `unicode` parse: the sample ranges overlap (ours 28.0 to 35.1 ms, Rust 29.7 to 51.3 ms); read
-  it as equal.
+  holds for its `validate`), so the ratios say little about scanning speed.
+- `long` is the case the block search helps most: fields of 64 KiB without quotes.
 - `malformed_late` and `malformed_early`: the Rust crate accepts both kinds of damage in the
-  quoting and fails only because the damaged record has another number of fields. The Rust crate has
-  no `validate` row on these files, and `malformed_early` measures how fast a parser stops
-  (ours 0.12 microseconds, Python 5.5, Rust 9.8), not how fast it reads.
+  quoting and fails only because the damaged record has another number of fields.
+  `malformed_early` measures how fast a parser stops, not how fast it reads.
 
 The maximum is often well above the median; no sample was removed.
 
+## Before and after
+
+Median (fastest to slowest).
+
+| workload | mode | before | after | before / after |
+|---|---|---|---|---|
+| small | parse | 1.66 us (1.62 us to 1.72 us) | 1.48 us (1.45 us to 1.63 us) | 1.12 tie |
+| small | reader | 2.57 us (2.53 us to 2.60 us) | 2.41 us (2.36 us to 2.45 us) | 1.07 |
+| small | validate | 0.96 us (0.91 us to 1.02 us) | 0.83 us (0.80 us to 0.86 us) | 1.15 |
+| small | serialize | 2.02 us (1.96 us to 2.08 us) | 1.65 us (1.63 us to 2.07 us) | 1.23 tie |
+| large | parse | 80.8 ms (78.4 ms to 102 ms) | 78.8 ms (78.2 ms to 97.7 ms) | 1.02 tie |
+| large | reader | 136 ms (135 ms to 139 ms) | 137 ms (136 ms to 138 ms) | 1.00 tie |
+| large | validate | 57.6 ms (55.6 ms to 60.6 ms) | 53.2 ms (52.7 ms to 55.1 ms) | 1.08 |
+| large | serialize | 118 ms (116 ms to 125 ms) | 105 ms (104 ms to 110 ms) | 1.12 |
+| wide | parse | 26.3 ms (25.8 ms to 35.3 ms) | 26.6 ms (26.3 ms to 35.3 ms) | 0.99 tie |
+| wide | reader | 47.7 ms (47.1 ms to 50.2 ms) | 47.8 ms (47.5 ms to 48.4 ms) | 1.00 tie |
+| wide | validate | 17.7 ms (17.3 ms to 18.7 ms) | 17.4 ms (17.4 ms to 17.8 ms) | 1.02 tie |
+| wide | serialize | 39.1 ms (38.5 ms to 41.1 ms) | 35.4 ms (35.1 ms to 37.2 ms) | 1.10 |
+| long | parse | 10.9 ms (10.7 ms to 11.9 ms) | 1.59 ms (1.49 ms to 2.71 ms) | 6.85 |
+| long | reader | 10.9 ms (10.8 ms to 11.3 ms) | 1.6 ms (1.58 ms to 1.72 ms) | 6.81 |
+| long | validate | 10.3 ms (10.1 ms to 10.8 ms) | 0.774 ms (0.757 ms to 0.83 ms) | 13.25 |
+| long | serialize | 18.3 ms (17.8 ms to 19.6 ms) | 1.12 ms (1.1 ms to 2.24 ms) | 16.31 |
+| quoted | parse | 20.2 ms (19.7 ms to 23.6 ms) | 20.5 ms (20 ms to 23.5 ms) | 0.99 tie |
+| quoted | reader | 27.8 ms (27.5 ms to 28.4 ms) | 28.3 ms (28.1 ms to 28.7 ms) | 0.98 tie |
+| quoted | validate | 15.1 ms (14.8 ms to 15.4 ms) | 12.2 ms (12.1 ms to 12.4 ms) | 1.24 |
+| quoted | serialize | 37.2 ms (36.9 ms to 39.1 ms) | 31.1 ms (30.8 ms to 32.3 ms) | 1.20 |
+| unicode | parse | 28.4 ms (28 ms to 33.8 ms) | 28.5 ms (27.8 ms to 33.5 ms) | 1.00 tie |
+| unicode | reader | 47 ms (45.7 ms to 48.1 ms) | 47.2 ms (46.9 ms to 48.3 ms) | 1.00 tie |
+| unicode | validate | 21 ms (20.7 ms to 21.8 ms) | 18 ms (17.9 ms to 20.6 ms) | 1.17 |
+| unicode | serialize | 43 ms (42.8 ms to 45.4 ms) | 35.7 ms (35.1 ms to 37.6 ms) | 1.21 |
+| malformed_late | parse | 16.7 ms (16.1 ms to 46.1 ms) | 16.6 ms (15.8 ms to 20.4 ms) | 1.01 tie |
+| malformed_late | validate | 12 ms (11.7 ms to 13.8 ms) | 11.1 ms (10.7 ms to 11.7 ms) | 1.08 tie |
+
+## Where the time goes
+
+Sampled with macOS `sample` before the changes:
+
+- Parsing and validating: the loop of `scanRecord`, which stepped through the bytes of a field one
+  at a time. On `long` that was nearly all the time. The search for the end of a run now compares
+  64 bytes at a time.
+- Serializing: looking for bytes that need quotes, twice for each field (once to measure, once to
+  write). `Table.serialize` now decides once, keeping one bit per field, and fields of 64 bytes or
+  more are searched in blocks.
+- `wide`: the parse loop itself and, about a fifth of the samples, `memmove` (copying each field
+  and growing the two buffers). Parsing takes about 9 ms longer than validating, which is the cost
+  of storing 2.9 million fields. Two attempts did not pay: copying short runs byte by byte was
+  slower, and reserving the buffers in advance helped (about 8% on `wide`) but would have made a
+  failing parse allocate in proportion to the input, so it was not kept.
+- The writer's quote counting (`bodySize`) is still a byte loop, because its postcondition is
+  proven and a block version would not keep the proof. Leaving it out altogether, as an
+  experiment, saved about 10% on `quoted` serialization; that is the most to be had there.
+
 ## Linearity
 
-clever-csv, median milliseconds per megabyte of input:
+clever-csv after the changes, median milliseconds per megabyte of input:
 
 | size (MB) | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
 |---|---|---|---|---|---|---|---|
-| parse | 1.63 | 1.61 | 1.61 | 1.61 | 1.62 | 1.63 | 1.63 |
-| validate | 1.21 | 1.20 | 1.17 | 1.16 | 1.15 | 1.17 | 1.18 |
+| parse | 1.62 | 1.62 | 1.56 | 1.57 | 1.58 | 1.60 | 1.57 |
+| validate | 1.12 | 1.09 | 1.08 | 1.07 | 1.07 | 1.07 | 1.06 |
 
 Time grows in proportion to the input from 1 to 64 MB.
 
@@ -100,9 +151,11 @@ Time grows in proportion to the input from 1 to 64 MB.
     python3 benchmarks/run.py --reps 5 --rounds 3 --out results.json
     python3 benchmarks/run.py --report --out results.json
 
-Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs itself.
+Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs itself. For the
+"before" rows, build `benchmarks/bench` in a checkout of 39473f2 and pass `--before PATH`.
 
 ## All numbers
+
 
 ### small
 
@@ -111,20 +164,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 17 136 861 1028`
 - check, rust: `ok 17 136 861 1028`
 - check, python: `ok 17 136 861 1028`
+- check, before: `ok 17 136 861 1028`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 0.00165 | 0.00161 | 0.00211 | 623 |
-| rust | parse | 0.01167 | 0.01151 | 0.01361 | 88 |
-| python | parse | 0.00806 | 0.00790 | 0.00995 | 127 |
-| rust | fields | 0.01513 | 0.01492 | 0.01527 | 68 |
-| clever | reader | 0.00261 | 0.00254 | 0.00266 | 394 |
-| rust | reader | 0.01340 | 0.01324 | 0.01423 | 77 |
-| clever | validate | 0.00094 | 0.00091 | 0.00096 | 1094 |
-| rust | validate | 0.01035 | 0.01030 | 0.01046 | 99 |
-| clever | serialize | 0.00202 | 0.00196 | 0.00209 | 509 |
-| rust | serialize | 0.00093 | 0.00088 | 0.00099 | 1111 |
-| python | serialize | 0.00940 | 0.00931 | 0.00962 | 109 |
+| clever | parse | 0.00148 | 0.00145 | 0.00163 | 694 |
+| rust | parse | 0.01160 | 0.01144 | 0.01181 | 89 |
+| python | parse | 0.00799 | 0.00759 | 0.00823 | 129 |
+| rust | fields | 0.01498 | 0.01483 | 0.01570 | 69 |
+| clever | reader | 0.00241 | 0.00236 | 0.00245 | 427 |
+| rust | reader | 0.01318 | 0.01308 | 0.01387 | 78 |
+| clever | validate | 0.00083 | 0.00080 | 0.00086 | 1234 |
+| rust | validate | 0.01031 | 0.01024 | 0.01041 | 100 |
+| clever | serialize | 0.00165 | 0.00163 | 0.00207 | 624 |
+| rust | serialize | 0.00088 | 0.00085 | 0.00090 | 1166 |
+| python | serialize | 0.00927 | 0.00920 | 0.00939 | 111 |
+| before | parse | 0.00166 | 0.00162 | 0.00172 | 618 |
+| before | reader | 0.00257 | 0.00253 | 0.00260 | 400 |
+| before | validate | 0.00096 | 0.00091 | 0.00102 | 1075 |
+| before | serialize | 0.00202 | 0.00196 | 0.00208 | 508 |
 
 ### large
 
@@ -133,20 +191,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 767608 6140864 42323972 50000046`
 - check, rust: `ok 767608 6140864 42323972 50000046`
 - check, python: `ok 767608 6140864 42323972 50000046`
+- check, before: `ok 767608 6140864 42323972 50000046`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 81.52 | 79.96 | 101.66 | 613 |
-| rust | parse | 110.50 | 104.63 | 120.62 | 452 |
-| python | parse | 523.66 | 504.54 | 569.36 | 95 |
-| rust | fields | 273.88 | 262.75 | 311.47 | 183 |
-| clever | reader | 138.93 | 137.40 | 141.66 | 360 |
-| rust | reader | 194.78 | 189.08 | 208.32 | 257 |
-| clever | validate | 59.20 | 56.03 | 60.00 | 845 |
-| rust | validate | 54.73 | 54.09 | 56.22 | 914 |
-| clever | serialize | 118.21 | 116.56 | 123.69 | 423 |
-| rust | serialize | 55.80 | 55.05 | 57.51 | 896 |
-| python | serialize | 427.18 | 424.10 | 437.96 | 117 |
+| clever | parse | 78.80 | 78.24 | 97.70 | 635 |
+| rust | parse | 107.65 | 102.77 | 120.71 | 464 |
+| python | parse | 514.31 | 491.10 | 536.74 | 97 |
+| rust | fields | 275.08 | 260.94 | 304.30 | 182 |
+| clever | reader | 136.55 | 135.60 | 137.58 | 366 |
+| rust | reader | 192.02 | 189.54 | 202.50 | 260 |
+| clever | validate | 53.17 | 52.67 | 55.11 | 940 |
+| rust | validate | 54.28 | 52.49 | 55.68 | 921 |
+| clever | serialize | 105.23 | 104.03 | 110.16 | 475 |
+| rust | serialize | 55.43 | 54.71 | 59.01 | 902 |
+| python | serialize | 424.49 | 418.04 | 440.78 | 118 |
+| before | parse | 80.75 | 78.43 | 102.03 | 619 |
+| before | reader | 136.41 | 135.31 | 139.42 | 367 |
+| before | validate | 57.58 | 55.59 | 60.58 | 868 |
+| before | serialize | 118.15 | 116.43 | 125.11 | 423 |
 
 ### wide
 
@@ -155,20 +218,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 291 2910000 17136537 20046828`
 - check, rust: `ok 291 2910000 17136537 20046828`
 - check, python: `ok 291 2910000 17136537 20046828`
+- check, before: `ok 291 2910000 17136537 20046828`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 27.19 | 25.84 | 35.88 | 737 |
-| rust | parse | 14.90 | 14.66 | 18.00 | 1345 |
-| python | parse | 116.61 | 114.21 | 122.34 | 172 |
-| rust | fields | 74.25 | 72.26 | 81.00 | 270 |
-| clever | reader | 47.65 | 47.00 | 50.40 | 421 |
-| rust | reader | 71.00 | 69.57 | 77.01 | 282 |
-| clever | validate | 17.61 | 17.36 | 18.06 | 1139 |
-| rust | validate | 13.77 | 13.64 | 14.52 | 1456 |
-| clever | serialize | 39.41 | 38.57 | 41.36 | 509 |
-| rust | serialize | 22.07 | 21.67 | 22.49 | 908 |
-| python | serialize | 148.07 | 146.17 | 168.38 | 135 |
+| clever | parse | 26.62 | 26.32 | 35.25 | 753 |
+| rust | parse | 14.92 | 14.53 | 17.51 | 1344 |
+| python | parse | 115.99 | 113.61 | 121.07 | 173 |
+| rust | fields | 73.80 | 71.23 | 82.06 | 272 |
+| clever | reader | 47.84 | 47.52 | 48.43 | 419 |
+| rust | reader | 70.84 | 69.33 | 83.95 | 283 |
+| clever | validate | 17.44 | 17.42 | 17.75 | 1150 |
+| rust | validate | 13.71 | 13.64 | 14.02 | 1462 |
+| clever | serialize | 35.36 | 35.15 | 37.24 | 567 |
+| rust | serialize | 21.68 | 21.56 | 22.39 | 925 |
+| python | serialize | 147.27 | 146.08 | 152.11 | 136 |
+| before | parse | 26.34 | 25.77 | 35.30 | 761 |
+| before | reader | 47.65 | 47.13 | 50.24 | 421 |
+| before | validate | 17.74 | 17.27 | 18.71 | 1130 |
+| before | serialize | 39.07 | 38.50 | 41.13 | 513 |
 
 ### long
 
@@ -177,20 +245,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 88 352 20216622 20217062`
 - check, rust: `ok 88 352 20216622 20217062`
 - check, python: `ok 88 352 20216622 20217062`
+- check, before: `ok 88 352 20216622 20217062`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 11.25 | 10.79 | 12.43 | 1797 |
-| rust | parse | 8.42 | 8.22 | 9.57 | 2402 |
-| python | parse | 63.50 | 62.94 | 64.90 | 318 |
-| rust | fields | 8.81 | 8.61 | 10.89 | 2295 |
-| clever | reader | 11.23 | 10.91 | 12.12 | 1800 |
-| rust | reader | 8.27 | 8.22 | 8.60 | 2445 |
-| clever | validate | 10.23 | 10.11 | 10.66 | 1977 |
-| rust | validate | 7.95 | 7.91 | 8.31 | 2543 |
-| clever | serialize | 18.29 | 18.05 | 19.36 | 1105 |
-| rust | serialize | 5.31 | 5.13 | 5.52 | 3809 |
-| python | serialize | 150.66 | 149.42 | 153.09 | 134 |
+| clever | parse | 1.59 | 1.49 | 2.71 | 12731 |
+| rust | parse | 8.39 | 8.22 | 10.34 | 2410 |
+| python | parse | 62.93 | 62.67 | 64.60 | 321 |
+| rust | fields | 8.64 | 8.58 | 9.95 | 2340 |
+| clever | reader | 1.60 | 1.58 | 1.72 | 12628 |
+| rust | reader | 8.23 | 8.20 | 8.43 | 2458 |
+| clever | validate | 0.77 | 0.76 | 0.83 | 26120 |
+| rust | validate | 7.94 | 7.92 | 8.49 | 2546 |
+| clever | serialize | 1.12 | 1.10 | 2.24 | 18019 |
+| rust | serialize | 5.29 | 5.25 | 5.54 | 3820 |
+| python | serialize | 150.08 | 149.17 | 153.37 | 135 |
+| before | parse | 10.88 | 10.74 | 11.91 | 1858 |
+| before | reader | 10.90 | 10.85 | 11.33 | 1855 |
+| before | validate | 10.26 | 10.09 | 10.82 | 1971 |
+| before | serialize | 18.30 | 17.81 | 19.55 | 1105 |
 
 ### quoted
 
@@ -199,20 +272,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 111941 671646 17523149 19572790`
 - check, rust: `ok 111941 671646 17523149 19572790`
 - check, python: `ok 111941 671646 17523149 19572790`
+- check, before: `ok 111941 671646 17523149 19572790`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 20.55 | 19.82 | 25.02 | 973 |
-| rust | parse | 31.63 | 30.29 | 35.20 | 632 |
-| python | parse | 113.25 | 110.77 | 123.52 | 177 |
-| rust | fields | 56.64 | 53.95 | 61.34 | 353 |
-| clever | reader | 28.06 | 27.80 | 33.77 | 713 |
-| rust | reader | 43.33 | 42.46 | 45.28 | 462 |
-| clever | validate | 15.06 | 14.67 | 15.54 | 1328 |
-| rust | validate | 23.23 | 23.02 | 29.59 | 861 |
-| clever | serialize | 37.49 | 37.06 | 39.34 | 533 |
-| rust | serialize | 20.39 | 20.02 | 22.81 | 981 |
-| python | serialize | 162.55 | 160.77 | 167.10 | 123 |
+| clever | parse | 20.53 | 19.95 | 23.46 | 974 |
+| rust | parse | 31.49 | 30.05 | 33.32 | 635 |
+| python | parse | 112.65 | 110.77 | 120.89 | 178 |
+| rust | fields | 55.30 | 53.68 | 58.42 | 362 |
+| clever | reader | 28.30 | 28.09 | 28.71 | 707 |
+| rust | reader | 43.04 | 42.77 | 44.24 | 465 |
+| clever | validate | 12.18 | 12.10 | 12.43 | 1642 |
+| rust | validate | 23.11 | 22.96 | 23.85 | 866 |
+| clever | serialize | 31.11 | 30.76 | 32.32 | 643 |
+| rust | serialize | 19.91 | 19.82 | 20.74 | 1005 |
+| python | serialize | 161.15 | 159.76 | 162.37 | 124 |
+| before | parse | 20.23 | 19.69 | 23.61 | 989 |
+| before | reader | 27.85 | 27.54 | 28.38 | 718 |
+| before | validate | 15.11 | 14.80 | 15.37 | 1324 |
+| before | serialize | 37.24 | 36.92 | 39.15 | 537 |
 
 ### unicode
 
@@ -221,20 +299,25 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 159710 1277680 18562611 20000001`
 - check, rust: `ok 159710 1277680 18562611 20000001`
 - check, python: `ok 159710 1277680 18562611 20000001`
+- check, before: `ok 159710 1277680 18562611 20000001`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 28.95 | 28.00 | 35.07 | 691 |
-| rust | parse | 31.42 | 29.67 | 51.27 | 637 |
-| python | parse | 141.71 | 135.21 | 152.01 | 141 |
-| rust | fields | 78.20 | 74.96 | 83.92 | 256 |
-| clever | reader | 47.17 | 46.28 | 47.70 | 424 |
-| rust | reader | 56.22 | 55.84 | 57.92 | 356 |
-| clever | validate | 21.31 | 20.91 | 23.07 | 938 |
-| rust | validate | 18.83 | 18.70 | 19.27 | 1062 |
-| clever | serialize | 43.17 | 42.85 | 45.21 | 463 |
-| rust | serialize | 21.55 | 21.23 | 22.61 | 928 |
-| python | serialize | 116.12 | 113.64 | 120.42 | 172 |
+| clever | parse | 28.50 | 27.80 | 33.51 | 702 |
+| rust | parse | 30.56 | 29.55 | 33.68 | 654 |
+| python | parse | 139.91 | 134.56 | 149.96 | 143 |
+| rust | fields | 76.65 | 75.65 | 81.28 | 261 |
+| clever | reader | 47.19 | 46.94 | 48.29 | 424 |
+| rust | reader | 56.23 | 55.11 | 59.83 | 356 |
+| clever | validate | 18.03 | 17.94 | 20.60 | 1109 |
+| rust | validate | 18.71 | 18.69 | 19.46 | 1069 |
+| clever | serialize | 35.67 | 35.06 | 37.60 | 561 |
+| rust | serialize | 21.18 | 21.06 | 21.75 | 944 |
+| python | serialize | 114.17 | 113.28 | 118.38 | 175 |
+| before | parse | 28.37 | 27.96 | 33.79 | 705 |
+| before | reader | 47.03 | 45.74 | 48.12 | 425 |
+| before | validate | 21.03 | 20.73 | 21.81 | 951 |
+| before | serialize | 42.98 | 42.77 | 45.38 | 465 |
 
 ### malformed_late
 
@@ -243,13 +326,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `error 10000037`
 - check, rust: `error 10000036 (CSV error: record 154883 (line: 154883, byte: 10000036): found record with 1 fields, but the previous record has 8 fields)`
 - check, python: `error`
+- check, before: `error 10000037`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 16.46 | 16.10 | 20.65 | 608 |
-| rust | parse | 21.96 | 20.82 | 24.75 | 455 |
-| python | parse | 84.21 | 80.64 | 95.52 | 119 |
-| clever | validate | 11.68 | 11.46 | 11.87 | 856 |
+| clever | parse | 16.56 | 15.84 | 20.35 | 604 |
+| rust | parse | 22.26 | 20.80 | 24.78 | 449 |
+| python | parse | 84.34 | 80.48 | 101.98 | 119 |
+| clever | validate | 11.13 | 10.67 | 11.68 | 898 |
+| before | parse | 16.72 | 16.12 | 46.07 | 598 |
+| before | validate | 11.97 | 11.65 | 13.76 | 835 |
 
 ### malformed_early
 
@@ -258,13 +344,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `error 68`
 - check, rust: `error 64 (CSV error: record 1 (line: 1, byte: 64): found record with 1 fields, but the previous record has 8 fields)`
 - check, python: `error`
+- check, before: `error 68`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 0.00012 | 0.00010 | 0.00026 | - |
-| rust | parse | 0.00979 | 0.00972 | 0.00991 | - |
-| python | parse | 0.00546 | 0.00538 | 0.00554 | - |
-| clever | validate | 0.00007 | 0.00006 | 0.00007 | - |
+| clever | parse | 0.00012 | 0.00011 | 0.00052 | - |
+| rust | parse | 0.00997 | 0.00975 | 0.01118 | - |
+| python | parse | 0.00554 | 0.00550 | 0.00568 | - |
+| clever | validate | 0.00006 | 0.00006 | 0.00008 | - |
+| before | parse | 0.00011 | 0.00011 | 0.00026 | - |
+| before | validate | 0.00006 | 0.00006 | 0.00007 | - |
 
 ### linear_01
 
@@ -273,13 +362,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 15746 125968 842814 1000052`
 - check, rust: `ok 15746 125968 842814 1000052`
 - check, python: `ok 15746 125968 842814 1000052`
+- check, before: `ok 15746 125968 842814 1000052`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 1.63 | 1.59 | 1.81 | 614 |
-| rust | parse | 2.14 | 2.11 | 2.43 | 467 |
-| python | parse | 7.39 | 7.02 | 8.65 | 135 |
-| clever | validate | 1.21 | 1.15 | 1.26 | 825 |
+| clever | parse | 1.62 | 1.56 | 1.80 | 617 |
+| rust | parse | 2.22 | 2.19 | 2.49 | 451 |
+| python | parse | 7.68 | 7.28 | 9.24 | 130 |
+| clever | validate | 1.12 | 1.09 | 1.15 | 895 |
+| before | parse | 1.67 | 1.59 | 1.93 | 598 |
+| before | validate | 1.23 | 1.18 | 1.24 | 815 |
 
 ### linear_02
 
@@ -288,13 +380,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 31306 250448 1687325 2000045`
 - check, rust: `ok 31306 250448 1687325 2000045`
 - check, python: `ok 31306 250448 1687325 2000045`
+- check, before: `ok 31306 250448 1687325 2000045`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 3.22 | 3.11 | 3.52 | 621 |
-| rust | parse | 4.43 | 4.18 | 4.98 | 451 |
-| python | parse | 15.58 | 15.07 | 16.78 | 128 |
-| clever | validate | 2.40 | 2.35 | 2.57 | 834 |
+| clever | parse | 3.25 | 3.11 | 3.53 | 616 |
+| rust | parse | 4.33 | 4.19 | 4.88 | 462 |
+| python | parse | 15.78 | 15.09 | 16.83 | 127 |
+| clever | validate | 2.18 | 2.15 | 2.34 | 917 |
+| before | parse | 3.20 | 3.12 | 3.48 | 625 |
+| before | validate | 2.37 | 2.32 | 2.60 | 843 |
 
 ### linear_04
 
@@ -303,13 +398,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 62403 499224 3376224 4000047`
 - check, rust: `ok 62403 499224 3376224 4000047`
 - check, python: `ok 62403 499224 3376224 4000047`
+- check, before: `ok 62403 499224 3376224 4000047`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 6.45 | 6.22 | 7.25 | 620 |
-| rust | parse | 8.52 | 8.32 | 9.51 | 469 |
-| python | parse | 32.61 | 31.62 | 34.35 | 123 |
-| clever | validate | 4.67 | 4.59 | 4.89 | 856 |
+| clever | parse | 6.23 | 6.08 | 7.01 | 642 |
+| rust | parse | 8.63 | 8.39 | 9.90 | 463 |
+| python | parse | 32.76 | 32.00 | 34.36 | 122 |
+| clever | validate | 4.33 | 4.28 | 4.46 | 923 |
+| before | parse | 6.34 | 6.27 | 7.09 | 631 |
+| before | validate | 4.65 | 4.62 | 4.77 | 859 |
 
 ### linear_08
 
@@ -318,13 +416,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 124228 993824 6757835 8000035`
 - check, rust: `ok 124228 993824 6757835 8000035`
 - check, python: `ok 124228 993824 6757835 8000035`
+- check, before: `ok 124228 993824 6757835 8000035`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 12.90 | 12.35 | 14.50 | 620 |
-| rust | parse | 17.22 | 16.87 | 21.50 | 465 |
-| python | parse | 66.26 | 64.63 | 68.77 | 121 |
-| clever | validate | 9.24 | 9.02 | 9.61 | 866 |
+| clever | parse | 12.54 | 12.43 | 14.62 | 638 |
+| rust | parse | 16.90 | 16.63 | 19.23 | 473 |
+| python | parse | 66.28 | 64.51 | 69.44 | 121 |
+| clever | validate | 8.58 | 8.50 | 8.92 | 933 |
+| before | parse | 12.76 | 12.25 | 14.56 | 627 |
+| before | validate | 9.28 | 9.05 | 9.37 | 862 |
 
 ### linear_16
 
@@ -333,13 +434,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 246795 1974360 13532239 16000024`
 - check, rust: `ok 246795 1974360 13532239 16000024`
 - check, python: `ok 246795 1974360 13532239 16000024`
+- check, before: `ok 246795 1974360 13532239 16000024`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 25.96 | 24.34 | 29.16 | 616 |
-| rust | parse | 35.93 | 32.78 | 41.88 | 445 |
-| python | parse | 134.14 | 132.49 | 160.56 | 119 |
-| clever | validate | 18.37 | 17.96 | 19.54 | 871 |
+| clever | parse | 25.34 | 24.77 | 30.76 | 631 |
+| rust | parse | 34.22 | 33.09 | 39.08 | 468 |
+| python | parse | 134.96 | 131.32 | 139.31 | 119 |
+| clever | validate | 17.12 | 17.02 | 17.48 | 934 |
+| before | parse | 25.75 | 25.07 | 29.41 | 621 |
+| before | validate | 19.15 | 18.09 | 20.01 | 835 |
 
 ### linear_32
 
@@ -348,13 +452,16 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 491921 3935368 27081253 32000010`
 - check, rust: `ok 491921 3935368 27081253 32000010`
 - check, python: `ok 491921 3935368 27081253 32000010`
+- check, before: `ok 491921 3935368 27081253 32000010`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 52.01 | 49.17 | 58.42 | 615 |
-| rust | parse | 69.77 | 66.24 | 80.66 | 459 |
-| python | parse | 309.57 | 290.31 | 336.12 | 103 |
-| clever | validate | 37.29 | 36.43 | 38.19 | 858 |
+| clever | parse | 51.34 | 49.37 | 58.39 | 623 |
+| rust | parse | 68.69 | 66.61 | 78.45 | 466 |
+| python | parse | 307.97 | 288.83 | 328.95 | 104 |
+| clever | validate | 34.11 | 33.85 | 35.48 | 938 |
+| before | parse | 51.94 | 49.32 | 59.47 | 616 |
+| before | validate | 36.66 | 35.59 | 37.88 | 873 |
 
 ### linear_64
 
@@ -363,10 +470,13 @@ Run nothing else meanwhile. `run.py` builds the CleverLang and Rust programs its
 - check, clever: `ok 982049 7856392 54179793 64000002`
 - check, rust: `ok 982049 7856392 54179793 64000002`
 - check, python: `ok 982049 7856392 54179793 64000002`
+- check, before: `ok 982049 7856392 54179793 64000002`
 
 | implementation | mode | median ms/op | min | max | MB/s at median |
 |---|---|---|---|---|---|
-| clever | parse | 104.33 | 100.98 | 121.84 | 613 |
-| rust | parse | 139.28 | 133.03 | 173.14 | 460 |
-| python | parse | 730.54 | 695.91 | 788.41 | 88 |
-| clever | validate | 75.31 | 72.95 | 76.34 | 850 |
+| clever | parse | 100.45 | 97.45 | 117.57 | 637 |
+| rust | parse | 139.93 | 133.35 | 157.28 | 457 |
+| python | parse | 725.93 | 687.36 | 770.00 | 88 |
+| clever | validate | 67.97 | 67.28 | 69.18 | 942 |
+| before | parse | 103.68 | 100.14 | 118.87 | 617 |
+| before | validate | 75.08 | 72.39 | 76.33 | 852 |

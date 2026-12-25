@@ -458,7 +458,33 @@ See [docs/security.md](https://github.com/shrirajpawar4/clever-csv/blob/main/doc
 
 ## Benchmarks
 
-@BENCH@
+Medians of one run on an Apple M4 (CleverLang 0.4.2, built through C), from
+[benchmarks/RESULTS.md](https://github.com/shrirajpawar4/clever-csv/blob/main/benchmarks/RESULTS.md), which has the method, the ranges and all
+numbers. 20 to 50 MB files.
+
+| workload | parse, ms: here / Rust `csv` / Python `csv` | serialize, ms: here / Rust `csv` / Python `csv` |
+|---|---|---|
+| large (8 short columns, 50 MB) | 79 / 108 / 514 | 105 / 55 / 424 |
+| wide (10,000 columns) | 27 / 15 / 116 | 35 / 22 / 147 |
+| long (64 KiB fields) | 1.6 / 8.4 / 63 | 1.1 / 5.3 / 150 |
+| quoted | 21 / 31 / 113 | 31 / 20 / 161 |
+| unicode | 29 / 31 / 140 (first two tie) | 36 / 21 / 114 |
+
+- Serialization is 1.6x to 1.9x slower than the Rust crate on every workload but `long`.
+- Parsing `wide` is 1.8x slower than the Rust crate, and validating it 1.3x slower.
+- On `large` and `unicode`, `validate` and the Rust loop are too close to tell apart.
+- A 1 KB file is parsed faster than by the Rust crate, but that mostly measures the cost of
+  setting up its reader.
+
+Behavior differences found by `tests/differential.py` (100,000 seeded inputs; none unexplained):
+
+- Python `csv`: its strict mode keeps a quote inside an unquoted field, which is refused here;
+  its default mode and the Rust crate accept a quoted field that is never closed, refused here.
+- Rust `csv`: otherwise agrees on the inputs compared; it has no strict mode.
+- PapaParse: returns one more record for a final line end, picks one line end for the whole
+  file, recovers differently from malformed quoting and does not refuse an unclosed quote.
+
+These, and `tests/fuzz.py`, are tests, not proofs.
 
 ## Contributing
 
