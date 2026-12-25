@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-25)
+
+README and package description only; the library is unchanged.
+
+- The README's tables are bullet lists, its in-page links are plain words and each bullet is
+  on one line, so the registry page shows it correctly.
+
 ## 0.1.0 (2026-12-25)
 
 First version.

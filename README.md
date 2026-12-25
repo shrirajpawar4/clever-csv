@@ -8,7 +8,7 @@ It is not built like the official format libraries: it allocates, returns owned 
 can trap when the program's heap limit is reached. It is not `@noabort(strict)` and has no
 `export fun`, so it is called from CleverLang only, not from C, Rust, Python or JavaScript.
 
-Version 0.1.0. Before it, as of 2026-12-25, we found no CSV package
+Version 0.1.1. Before the first release, as of 2026-12-25, we found no CSV package
 in the CleverLang registry or in the `cleverlang` organization
 ([research notes](https://github.com/shrirajpawar4/clever-csv/blob/main/docs/research.md)).
 
@@ -204,7 +204,7 @@ for each.
 ## Functions
 
 Inputs are byte slices; row and column numbers start at 0. A failure is a `CsvError` value
-(see [Errors](#errors)); a call that fails returns no partial result.
+(see Errors below); a call that fails returns no partial result.
 
 Reading:
 
@@ -300,24 +300,24 @@ Failures are values of type `CsvError(kind, offset, row, column)`. `offset` is a
 byte offset into the input, a BOM included; `row` and `column` are 0-based, and the header
 is row 0 while parsing. `message()` returns a fixed text for the kind.
 
-| `ErrorKind` | `offset`, `row`, `column` (0 where not listed) |
-|---|---|
-| `InvalidDelimiter` | none |
-| `UnterminatedQuote` | the opening quote; row and column of the field |
-| `UnexpectedQuote` | the quote; row, column |
-| `InvalidAfterQuote` | the byte after the closing quote; row, column |
-| `InconsistentWidth` | parsing: start of the record; row; first missing or extra column. Writing: offset 0 |
-| `DuplicateHeader` | the second field of that name; its column |
-| `MissingHeader`, `MissingColumn` | none |
-| `RowOutOfRange` | the row asked for (not counting the header), and the column or 0 |
-| `ColumnOutOfRange` | the row and column asked for (row 0 for a header or a `Record`) |
-| `InvalidUtf8` | the first byte that starts no valid sequence |
-| `FieldTooLong` | the first byte over the limit; row, column |
-| `TooManyColumns` | the delimiter that starts the field over the limit (the record's start when the limit is 0); row, column |
-| `TooManyRecords` | start of the record over the limit; row |
-| `EmptyRecord` | writing: row |
-| `BufferTooSmall` | `offset` is the number of bytes needed |
-| `SizeOverflow`, `FormulaRejected` | writing: row, column (for `SizeOverflow` the column may be 0) |
+Each entry below says what `offset`, `row` and `column` hold for that `ErrorKind`; they are 0 where not listed.
+
+- `InvalidDelimiter`: none.
+- `UnterminatedQuote`: the opening quote; row and column of the field.
+- `UnexpectedQuote`: the quote; row, column.
+- `InvalidAfterQuote`: the byte after the closing quote; row, column.
+- `InconsistentWidth`: parsing: start of the record; row; first missing or extra column. Writing: offset 0.
+- `DuplicateHeader`: the second field of that name; its column.
+- `MissingHeader`, `MissingColumn`: none.
+- `RowOutOfRange`: the row asked for (not counting the header), and the column or 0.
+- `ColumnOutOfRange`: the row and column asked for (row 0 for a header or a `Record`).
+- `InvalidUtf8`: the first byte that starts no valid sequence.
+- `FieldTooLong`: the first byte over the limit; row, column.
+- `TooManyColumns`: the delimiter that starts the field over the limit (the record's start when the limit is 0); row, column.
+- `TooManyRecords`: start of the record over the limit; row.
+- `EmptyRecord`: writing: row.
+- `BufferTooSmall`: `offset` is the number of bytes needed.
+- `SizeOverflow`, `FormulaRejected`: writing: row, column (for `SizeOverflow` the column may be 0).
 
 While writing, `row` counts records of the output, so a header is row 0.
 
@@ -347,25 +347,25 @@ After a `Reader` returns an error, every later call returns the same error.
 
 Start from `parseConfig()` or `writeConfig()` and change fields with `copy`.
 
-| `ParseConfig` field | Default | Meaning |
-|---|---|---|
-| `delimiter` | `44` (comma) | any ASCII byte except quote, CR and LF |
-| `lenient` | `false` | accept stray quotes and bytes after a closing quote |
-| `hasHeader` | `false` | the first record is a header |
-| `flexible` | `false` | records may have different numbers of fields |
-| `skipBlankLines` | `false` | skip empty lines |
-| `skipBom` | `true` | skip a leading BOM |
-| `requireUtf8` | `false` | refuse input that is not UTF-8 |
-| `maxFieldBytes` | no limit | longest decoded field |
-| `maxColumns` | no limit | most fields in a record |
-| `maxRecords` | no limit | most records, the header included |
+`ParseConfig` fields, with their defaults:
 
-| `WriteConfig` field | Default | Meaning |
-|---|---|---|
-| `delimiter` | `44` (comma) | as above |
-| `lineEnding` | `LineEnding.CrLf` | or `LineEnding.Lf` |
-| `quoteAll` | `false` | quote every field |
-| `formulas` | `FormulaPolicy.Keep` | `Keep`, `Reject` or `Prefix`; see [Security](#security) |
+- `delimiter` (default `44`, comma): any ASCII byte except quote, CR and LF.
+- `lenient` (default `false`): accept stray quotes and bytes after a closing quote.
+- `hasHeader` (default `false`): the first record is a header.
+- `flexible` (default `false`): records may have different numbers of fields.
+- `skipBlankLines` (default `false`): skip empty lines.
+- `skipBom` (default `true`): skip a leading BOM.
+- `requireUtf8` (default `false`): refuse input that is not UTF-8.
+- `maxFieldBytes` (default no limit): longest decoded field.
+- `maxColumns` (default no limit): most fields in a record.
+- `maxRecords` (default no limit): most records, the header included.
+
+`WriteConfig` fields, with their defaults:
+
+- `delimiter` (default `44`, comma): any ASCII byte except quote, CR and LF.
+- `lineEnding` (default `LineEnding.CrLf`): or `LineEnding.Lf`.
+- `quoteAll` (default `false`): quote every field.
+- `formulas` (default `FormulaPolicy.Keep`): `Keep`, `Reject` or `Prefix`; see Security below.
 
 The quote character is always `"`.
 
@@ -400,19 +400,17 @@ fun main(io: Io): U8 {
 
 ## Behavior
 
-| Input | Behavior |
-|---|---|
-| line ends | outside quotes CR, LF and CR LF each end a record; they may be mixed |
-| final line end | optional; it does not start another record |
-| empty input, or a BOM only | zero records (and, with `hasHeader`, no header) |
-| blank line | one record with one empty field; with `skipBlankLines` it is skipped. A line holding `""` is not blank |
-| `a,` | two fields, the second empty |
-| quote inside an unquoted field | strict: `UnexpectedQuote`. Lenient: an ordinary byte |
-| byte after a closing quote | strict: `InvalidAfterQuote`. Lenient: kept, and the rest of the field is read as unquoted, so `"a"b` is `ab` |
-| end of input inside quotes | `UnterminatedQuote` in both modes; the offset is that of the opening quote |
-| spaces | data; never trimmed |
-| BOM | a leading EF BB BF is skipped unless `skipBom` is false |
-| NUL and other bytes | data |
+- Line ends: outside quotes CR, LF and CR LF each end a record; they may be mixed.
+- Final line end: optional; it does not start another record.
+- Empty input, or a BOM only: zero records (and, with `hasHeader`, no header).
+- Blank line: one record with one empty field; with `skipBlankLines` it is skipped. A line holding `""` is not blank.
+- `a,`: two fields, the second empty.
+- Quote inside an unquoted field: strict: `UnexpectedQuote`. Lenient: an ordinary byte.
+- Byte after a closing quote: strict: `InvalidAfterQuote`. Lenient: kept, and the rest of the field is read as unquoted, so `"a"b` is `ab`.
+- End of input inside quotes: `UnterminatedQuote` in both modes; the offset is that of the opening quote.
+- Spaces: data; never trimmed.
+- BOM: a leading EF BB BF is skipped unless `skipBom` is false.
+- NUL and other bytes: data.
 
 Fields are bytes. UTF-8 is not required unless `requireUtf8` is set.
 
@@ -455,27 +453,24 @@ Medians of one run on an Apple M4 (CleverLang 0.4.2, built through C), from
 [benchmarks/RESULTS.md](https://github.com/shrirajpawar4/clever-csv/blob/main/benchmarks/RESULTS.md), which has the method, the ranges and all
 numbers. 20 to 50 MB files.
 
-| workload | parse, ms: here / Rust `csv` / Python `csv` | serialize, ms: here / Rust `csv` / Python `csv` |
-|---|---|---|
-| large (8 short columns, 50 MB) | 79 / 108 / 514 | 105 / 55 / 424 |
-| wide (10,000 columns) | 27 / 15 / 116 | 35 / 22 / 147 |
-| long (64 KiB fields) | 1.6 / 8.4 / 63 | 1.1 / 5.3 / 150 |
-| quoted | 21 / 31 / 113 | 31 / 20 / 161 |
-| unicode | 29 / 31 / 140 (first two tie) | 36 / 21 / 114 |
+Each workload gives parse and serialize times as here / Rust `csv` / Python `csv`.
+
+- large (8 short columns, 50 MB): parse 79 / 108 / 514 ms; serialize 105 / 55 / 424 ms.
+- wide (10,000 columns): parse 27 / 15 / 116 ms; serialize 35 / 22 / 147 ms.
+- long (64 KiB fields): parse 1.6 / 8.4 / 63 ms; serialize 1.1 / 5.3 / 150 ms.
+- quoted: parse 21 / 31 / 113 ms; serialize 31 / 20 / 161 ms.
+- unicode: parse 29 / 31 / 140 ms (first two tie); serialize 36 / 21 / 114 ms.
 
 - Serialization is 1.6x to 1.9x slower than the Rust crate on every workload but `long`.
 - Parsing `wide` is 1.8x slower than the Rust crate, and validating it 1.3x slower.
 - On `large` and `unicode`, `validate` and the Rust loop are too close to tell apart.
-- A 1 KB file is parsed faster than by the Rust crate, but that mostly measures the cost of
-  setting up its reader.
+- A 1 KB file is parsed faster than by the Rust crate, but that mostly measures the cost of setting up its reader.
 
 Behavior differences found by `tests/differential.py` (100,000 seeded inputs; none unexplained):
 
-- Python `csv`: its strict mode keeps a quote inside an unquoted field, which is refused here;
-  its default mode and the Rust crate accept a quoted field that is never closed, refused here.
+- Python `csv`: its strict mode keeps a quote inside an unquoted field, which is refused here; its default mode and the Rust crate accept a quoted field that is never closed, refused here.
 - Rust `csv`: otherwise agrees on the inputs compared; it has no strict mode.
-- PapaParse: returns one more record for a final line end, picks one line end for the whole
-  file, recovers differently from malformed quoting and does not refuse an unclosed quote.
+- PapaParse: returns one more record for a final line end, picks one line end for the whole file, recovers differently from malformed quoting and does not refuse an unclosed quote.
 
 These, and `tests/fuzz.py`, are tests, not proofs.
 

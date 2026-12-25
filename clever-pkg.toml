@@ -1,7 +1,7 @@
 [registry]
 name = "@shrirajpawar4/csv"
-version = "0.1.0"
-description = "CSV parsing and serialization in pure CleverLang: configurable delimiters, strict and lenient modes, byte-offset errors, limits; no dependencies, no unsafe, no capabilities. Laws: a written field is read back by the transition function (proven); parse agrees with a byte-at-a-time parser and written rows parse back (tested)."
+version = "0.1.1"
+description = "Fast, strict CSV parser and writer in pure CleverLang: headers, custom delimiters, lenient mode, exact error positions, size limits. No dependencies, no unsafe, no capabilities. Field round trip proven on a model in Lean; whole-file round trip tested."
 license = "MIT"
 repository = "https://github.com/shrirajpawar4/clever-csv"
 keywords = ["csv", "tsv", "parser", "serialization", "rfc4180"]

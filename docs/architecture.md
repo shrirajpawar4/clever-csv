@@ -89,7 +89,7 @@ for the real functions by `rows_roundtrip`.
 
 ## Behavior
 
-The table of parsing behavior is in the [README](../README.md#behavior).
+The list of parsing behavior is in the [README](../README.md#behavior).
 
 A blank line is a record with one empty field, so with the default fixed width it is an
 `InconsistentWidth` error in a file with several columns. Use `skipBlankLines` to accept

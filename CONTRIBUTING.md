@@ -11,7 +11,7 @@
 
 ```sh
 tests/run.sh                          # check, format, proofs, tests, examples, harnesses, pack
-tests/readme.sh                       # every clever block of README.md
+tests/readme.sh                       # README.md renders, and its clever blocks run
 tests/registry.sh                     # the registry's compiler accepts src/
 python3 tests/differential.py --seed 1
 python3 tests/fuzz.py --seed 1
@@ -42,9 +42,10 @@ and `fuzz.py --asan`.
 - A law that does not prove is listed in `tests/tested_laws.txt` and described as tested.
   `tests/run.sh` fails when that list and the prover's output differ. Do not weaken a law or
   delete a failing test to get the checks to pass.
-- A change of behavior updates the table in the README, a test, and `CHANGELOG.md`.
+- A change of behavior updates the Behavior list in the README, a test, and `CHANGELOG.md`.
 - A bug fix comes with a test that fails without it.
 - Format with `clever fmt`.
+- The registry's Markdown renderer has no tables, in-page links or indented bullet continuations; `tests/readme.sh` rejects them and relative links in the README.
 
 ## Changing the transition function
 

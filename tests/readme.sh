@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
-# Extracts every ```clever block of README.md, builds it against this package and runs it.
+# Checks README.md for Markdown the registry's renderer does not show, then extracts every
+# ```clever block of it, builds it against this package and runs it.
 # Each block is a whole program that starts with `package NAME` and exits 0 when it got the
 # results the text claims. Needs clever 0.4.2.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.clever/bin:$HOME/.elan/bin:$PATH"
+
+# Outside code fences: no table rows, no links into the page, no relative links, and no
+# bullet continued on an indented line.
+awk '
+  function bad(what) { print FILENAME ":" FNR ": " what; failed = 1 }
+  /^```/ { code = !code; bullet = 0; next }
+  code { next }
+  {
+    text = $0
+    gsub(/`[^`]*`/, "code", text)
+    if (text ~ /^[ \t]*\|/) bad("table row")
+    if (text ~ /\]\(#/) bad("link to an anchor")
+    while (match(text, /\]\([^)]*\)/)) {
+      target = substr(text, RSTART + 2, RLENGTH - 3)
+      if (target !~ /^#/ && target !~ /^(https?:\/\/|mailto:)/) bad("relative link: " target)
+      text = substr(text, RSTART + RLENGTH)
+    }
+    if ($0 ~ /^([-*+]|[0-9]+\.) /) bullet = 1
+    else if (bullet && $0 ~ /^[ \t]+[^ \t]/) bad("indented continuation of a bullet")
+    else if ($0 !~ /^[ \t]*$/) bullet = 0
+  }
+  END { exit failed }
+' README.md || { echo "FAIL: README.md has Markdown the registry does not render"; exit 1; }
+
 OUT=out/readme
 rm -rf "$OUT"
 mkdir -p "$OUT"
