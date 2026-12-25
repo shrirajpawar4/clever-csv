@@ -103,8 +103,11 @@ internal fun scanRecord(
       i = i + 1u64
       // A run of bytes that `step` keeps in this state is field contents, copied at once.
       if (s == S_PLAIN || s == S_QUOTED) {
-        var j = i
-        while (j < n && step(s, input[j], d, l) == s) decreases (n -% j) { j = j + 1u64 }
+        val j = if (s == S_PLAIN) {
+          findStop(input, i, d, plainStop(d, l))
+        } else {
+          findQuote(input, i)
+        }
         val run = j - i
         if (run > max - flen) {
           return Err(CsvError(ErrorKind.FieldTooLong, i + (max - flen), row, fields))

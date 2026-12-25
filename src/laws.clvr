@@ -70,6 +70,17 @@ law no_silent_drop(s: U8, c: U8, d: U8, l: U8): c == 34u8
   || (s > 3u8 || step(s, c, d, l) >= 4u8 || emits(s, c, d, l))
   proof by bv
 
+// The run of bytes that the parser copies at once is the run that `step` keeps in its state.
+law plain_run_is_step(c: U8, d: U8, l: U8):
+  d == 34u8 || (step(1u8, c, d, l) == 1u8) == !stops(c, d, plainStop(d, l))
+  proof by bv
+
+law quoted_run_is_step(c: U8, d: U8, l: U8): (step(2u8, c, d, l) == 2u8) == (c != 34u8)
+  proof by bv
+
+law stops_is_special(c: U8, d: U8): stops(c, d, 34u8) == special(c, d)
+  proof by bv
+
 law quoted_roundtrip(f: Str, t: U8, r: Str, d: U8, l: U8): !okDelim(d) || !ends(t, d)
   || (dec(quotedText(f, t, r), 0u8, d, l) == f && rest(quotedText(f, t, r), 0u8, d, l) == r)
   proof by lean:

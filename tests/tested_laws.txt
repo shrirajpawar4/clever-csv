@@ -3,6 +3,8 @@
 parse_is_spec
 parse_is_spec_csv
 utf8_offset_agrees
+find_stop_agrees
+find_quote_agrees
 rows_roundtrip
 record_size_matches
 write_matches_append

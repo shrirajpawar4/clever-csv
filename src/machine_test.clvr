@@ -136,3 +136,21 @@ test "a scan that does not keep stores nothing" {
   checkEq(out.bytes.len, 0u64)
   checkEq(out.ends.len, 0u64)
 }
+
+// Lengths across the 16-byte head and the 64-byte blocks, with a match at every position. The
+// matching byte and the start take turns, to stay within the interpreter's step budget.
+test "the run searches agree with the byte loop" {
+  val lengths = b"\x00\x01\x0F\x10\x11\x3F\x40\x41\x4F\x50\x51\x7F\x80\x81\x8F\x90\x91\xC8"
+  val hits = b",\"\r\n"
+  for (k in 0u64 until lengths.len) {
+    val n = lengths[k].toU64()
+    for (at in 0u64 until n + 1u64) {
+      var b = Buf<U8>()
+      for (i in 0u64 until n) { b.push(if (i == at) { hits[at % 4u64] } else { 97u8 }) }
+      val from = at % 3u64
+      checkEq(findStop(b, from, 44u8, 34u8), stopByByte(b, from, 44u8, 34u8))
+      checkEq(findStop(b, from, 44u8, 44u8), stopByByte(b, from, 44u8, 44u8))
+      checkEq(findQuote(b, from), quoteByByte(b, from))
+    }
+  }
+}

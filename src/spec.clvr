@@ -321,6 +321,34 @@ law parse_is_spec_csv(b: Bytes, l: U8): sameResult(
   parseSpec(csvLike(b), 44u8, l)
 )
 
+// `b` after `pad` ordinary bytes (below 200), so that a match can fall in the part that is
+// searched 64 bytes at a time.
+internal fun padded(pad: U64, b: &Bytes): Bytes {
+  var out = Buf<U8>()
+  for (i in 0u64 until pad % 200u64) { out.push(97u8) }
+  out.append(b)
+  out.append(out.sub(0u64, pad % 200u64).toBuf())
+  out
+}
+
+internal fun stopByByte(b: &Bytes, from: U64, d: U8, q: U8): U64 {
+  var i = if (from < b.len) { from } else { b.len }
+  while (i < b.len && !stops(b[i], d, q)) decreases (b.len -% i) { i = i + 1u64 }
+  i
+}
+
+internal fun quoteByByte(b: &Bytes, from: U64): U64 {
+  var i = if (from < b.len) { from } else { b.len }
+  while (i < b.len && b[i] != 34u8) decreases (b.len -% i) { i = i + 1u64 }
+  i
+}
+
+law find_stop_agrees(b: Bytes, pad: U64, from: U64, d: U8, q: U8):
+  findStop(padded(pad, b), from % 500u64, d, q) == stopByByte(padded(pad, b), from % 500u64, d, q)
+
+law find_quote_agrees(b: Bytes, pad: U64, from: U64):
+  findQuote(padded(pad, b), from % 500u64) == quoteByByte(padded(pad, b), from % 500u64)
+
 law utf8_offset_agrees(b: Bytes): (utf8ErrorOffset(b) == b.len) == b.isUtf8()
 
 law rows_roundtrip(b: Bytes, w: U8, d: U8, lf: Bool, quoteAll: Bool, lenient: Bool, skip: Bool):
