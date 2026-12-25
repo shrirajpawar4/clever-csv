@@ -92,12 +92,12 @@ internal fun agreesAfter(lead: U8, second: U8, third: U8, fourth: U8): Bool {
   b.push(second)
   b.push(third)
   b.push(fourth)
-  (utf8ErrorOffset(b) == b.len) == strIsUtf8(b)
+  (utf8ErrorOffset(b) == b.len) == b.isUtf8()
 }
 
 // Every lead byte with continuation bytes around the boundaries, and every second byte after
 // the lead bytes that restrict it.
-test "UTF-8 offset agrees with strIsUtf8" {
+test "UTF-8 offset agrees with isUtf8" {
   val tails = b"\x00\x7F\x80\x8F\x90\x9F\xA0\xBF\xC0\xFF"
   for (lead in 0xC0u64 until 0x100u64) {
     for (i in 0u64 until tails.len) {

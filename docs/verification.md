@@ -119,7 +119,7 @@ and WebAssembly do not apply.
   translation is tested, not proven.
 - The compiler front end, the C backend, the C compiler and the runtime. Proofs are about
   the source program, not the machine code.
-- The prelude (`Buf`, `Map`, `strIsUtf8`), the operating system and the hardware.
+- The prelude (`Buf`, `Map`, `isUtf8`), the operating system and the hardware.
 
 See the compiler's
 [SECURITY.md](https://github.com/cleverlang/cleverlang/blob/main/SECURITY.md) for its own

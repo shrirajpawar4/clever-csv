@@ -3,6 +3,7 @@ package unit
 // Tests of the public API, compiled. Prints one line per failed check and exits 1 if any.
 
 import csv.*
+import std.strings.*
 
 const NO_LIMIT: U64 = 0xFFFF_FFFF_FFFF_FFFFu64
 
@@ -768,6 +769,56 @@ fun large(t: &mut Tally, out: &mut Out) {
   roundTrip(t, out, b"empty single fields", empty, writeConfig().copy(lineEnding = LineEnding.Lf))
 }
 
+// The offset of `InvalidUtf8` when parsing `b`; null when the parser does not report it.
+fun reportedUtf8(b: &Bytes): U64? {
+  val r = parseWith(b, parseConfig().copy(lenient = true, flexible = true, requireUtf8 = true))
+  when (r) {
+    is Ok -> null
+    is Err -> if (r.error.kind == ErrorKind.InvalidUtf8) { Some(r.error.offset) } else { null }
+  }
+}
+
+fun sameAsStd(t: &mut Tally, out: &mut Out, b: &Bytes) {
+  t.check(out, b"InvalidUtf8 offset equals std.utf8ErrorAt", reportedUtf8(b) == utf8ErrorAt(b))
+}
+
+// The package finds the offset itself, so that it does not import std; std is the reference.
+fun utf8Offsets(t: &mut Tally, out: &mut Out) {
+  // valid, U+10FFFF included
+  sameAsStd(t, out, b"")
+  sameAsStd(t, out, b"a,\xC3\xA9\n\xF0\x9F\x98\x80,\xF4\x8F\xBF\xBF\n")
+  sameAsStd(t, out, b"\xEF\xBB\xBFa\n")
+  // truncated
+  sameAsStd(t, out, b"a,\xC3")
+  sameAsStd(t, out, b"a,\xE2\x82")
+  sameAsStd(t, out, b"a,\xF0\x9F\x98\nb")
+  sameAsStd(t, out, b"\xEF\xBB\xBFa\x80")
+  // overlong
+  sameAsStd(t, out, b"ab\xC0\xAF")
+  sameAsStd(t, out, b"ab\xC1\xBF")
+  sameAsStd(t, out, b"ab\xE0\x80\x80")
+  sameAsStd(t, out, b"ab\xF0\x80\x80\x80")
+  // surrogate
+  sameAsStd(t, out, b"x\n\xED\xA0\x80")
+  sameAsStd(t, out, b"x\n\xED\xBF\xBF")
+  // above U+10FFFF
+  sameAsStd(t, out, b"\"q\",\xF4\x90\x80\x80")
+  sameAsStd(t, out, b"\"q\",\xF5\x80\x80\x80")
+  // every first non-ASCII byte with second bytes around the boundaries
+  val tails = b"\x00\x2C\x7F\x80\x8F\x90\x9F\xA0\xBF\xC0\xFF"
+  for (lead in 0x80u64 until 0x100u64) {
+    for (i in 0u64 until tails.len) {
+      var b = Buf<U8>()
+      b.append(b"ok,")
+      b.push(lead.truncU8())
+      b.push(tails[i])
+      b.push(0x80u8)
+      b.push(0x80u8)
+      sameAsStd(t, out, b)
+    }
+  }
+}
+
 fun messages(t: &mut Tally, out: &mut Out) {
   var kinds = Buf<ErrorKind>()
   kinds.push(ErrorKind.InvalidDelimiter)
@@ -806,6 +857,7 @@ fun main(io: Io): U8 {
   tableMethods(t, out)
   writing(t, out)
   large(t, out)
+  utf8Offsets(t, out)
   messages(t, out)
   var line = Buf<U8>()
   strFmtU64(line, t.passed)

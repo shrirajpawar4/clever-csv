@@ -321,7 +321,7 @@ law parse_is_spec_csv(b: Bytes, l: U8): sameResult(
   parseSpec(csvLike(b), 44u8, l)
 )
 
-law utf8_offset_agrees(b: Bytes): (utf8ErrorOffset(b) == b.len) == strIsUtf8(b)
+law utf8_offset_agrees(b: Bytes): (utf8ErrorOffset(b) == b.len) == b.isUtf8()
 
 law rows_roundtrip(b: Bytes, w: U8, d: U8, lf: Bool, quoteAll: Bool, lenient: Bool, skip: Bool):
   roundTrips(

@@ -44,7 +44,7 @@ internal fun hasBom(b: &Bytes): Bool =
 // The checks made before the first record, and the offset at which it starts.
 internal fun startOf(input: &Bytes, c: &ParseConfig): Result<U64, CsvError> {
   if (!okDelim(c.delimiter)) { return Err(CsvError(ErrorKind.InvalidDelimiter, 0u64, 0u64, 0u64)) }
-  if (c.requireUtf8 && !strIsUtf8(input)) {
+  if (c.requireUtf8 && !input.isUtf8()) {
     return Err(CsvError(ErrorKind.InvalidUtf8, utf8ErrorOffset(input), 0u64, 0u64))
   }
   Ok(if (c.skipBom && hasBom(input)) { 3u64 } else { 0u64 })
