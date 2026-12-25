@@ -2,11 +2,14 @@
 """Builds and runs the benchmarks and writes raw numbers to benchmarks/raw/.
 
     python3 benchmarks/generate.py
-    python3 benchmarks/run.py [--reps 5] [--rounds 3] [--out results.json]
+    python3 benchmarks/run.py [--reps 5] [--rounds 3] [--out results.json] [--before BENCH]
 
 Each cell is `rounds` processes of `reps` timed repetitions each; the implementations take
 turns within a round, so that load from elsewhere on the machine falls on all of them. Run
 nothing else at the same time. --report only prints the tables of an earlier run.
+
+--before names the CleverLang bench program built from an earlier commit. It takes its turn
+with the others in every round, so that a change is measured under the same conditions.
 """
 
 import argparse
@@ -40,7 +43,9 @@ def sh(*cmd, cwd=None):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
 
 
-def command(impl, mode, reps, inner, path):
+def command(impl, mode, reps, inner, path, before=None):
+    if impl == "before":
+        return [before, mode, str(reps), str(inner)]
     if impl == "clever":
         return [str(CLEVER), mode, str(reps), str(inner)]
     head = [str(RUST)] if impl == "rust" else [sys.executable, str(HERE / "bench_python.py")]
@@ -76,11 +81,14 @@ def measure(args):
     for name, cells, inner in WORKLOADS:
         path = DATA / f"{name}.csv"
         entry = {"bytes": path.stat().st_size, "inner": inner, "check": {}, "ns": {}}
-        for impl in ("clever", "rust", "python"):
-            entry["check"][impl] = run(command(impl, "check", 0, 0, path), path)[0]
+        impls = ("clever", "rust", "python") + (("before",) if args.before else ())
+        for impl in impls:
+            entry["check"][impl] = run(command(impl, "check", 0, 0, path, args.before), path)[0]
+        if args.before:
+            cells = cells + [("before", mode) for impl, mode in cells if impl == "clever"]
         for _ in range(args.rounds):
             for impl, mode in cells:
-                lines = run(command(impl, mode, args.reps, inner, path), path)
+                lines = run(command(impl, mode, args.reps, inner, path, args.before), path)
                 assert lines[-1].startswith("sink"), lines
                 entry["ns"].setdefault(f"{impl} {mode}", []).extend(int(x) for x in lines[:-1])
         entry["load_after"] = os.getloadavg()
@@ -117,6 +125,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--out", default="results.json")
     parser.add_argument("--report", action="store_true")
+    parser.add_argument("--before")
     args = parser.parse_args()
     path = HERE / "raw" / args.out
     if not args.report:
